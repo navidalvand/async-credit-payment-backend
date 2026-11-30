@@ -29,3 +29,20 @@ GitHub Actions is configured to run architecture checks at image build time,
 then real-dependency unit, integration and recovery tests across scaled replicas.
 Do not treat these local checks as evidence of actual database locking or production HA.
 PASS  All relative documentation link targets exist.
+
+2026-11-30 — strict verification expansion
+Executed in the authoring environment before the new quality suites were pushed:
+- Architecture regression tests: 5 passed.
+- Domain and mocked-payment-service tests: 12 passed.
+- Node V8 coverage of loaded payment-core files only (payment policy, payments service,
+  processor, persistence, row locks, hash): lines 96.67%, branches 80.00%, functions 96.00%.
+- This coverage uses temporary dependency stand-ins and transaction doubles, NOT real NestJS,
+  Prisma, PostgreSQL, Redis or RabbitMQ.
+- Confirmed Node V8 emitted raw coverage JSON.
+- Dependency installation blocked by npm registry DNS EAI_AGAIN; actual build failed because
+  Prisma CLI was not installed. Docker and the backing services are not available.
+- New quality suites, Chromium E2E, full backend coverage and 22,000-request capacity gate:
+  configured in GitHub Actions; no completed CI result verified.
+- Eight new JavaScript test/support files syntax-checked from the remote source. Subsequent
+  pressure/fault refinements require the CI runtime gate.
+Do not represent configured concurrency or coverage thresholds as observed production results.

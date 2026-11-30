@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { resolve4 } = require('node:dns/promises');
 const { request, expectStatus, waitFor } = require('./support/http.cjs');
 
 async function main() {
@@ -9,6 +10,9 @@ async function main() {
     await expectStatus('/health/live', { token: null }, 200);
     await expectStatus('/health/ready', { token: null }, 503);
     await expectStatus('/v1/admin/users', {}, 503);
+  } else if (mode === 'postgres-down') {
+    await expectStatus('/health/live', { token: null }, 200);
+    await expectStatus('/health/ready', { token: null }, 503);
   } else if (mode === 'ready') {
     await waitFor(async () => {
       try { return (await request('/health/ready', { token: null })).status === 200; }
@@ -18,13 +22,13 @@ async function main() {
   } else if (mode === 'throttle') {
     // Use a fresh identity and the internal API service to isolate Redis from ingress throttling.
     const u = await expectStatus('/v1/admin/users', { method: 'POST', body: { name: 'rate-' + randomUUID() } }, 201);
-    const origin = 'http://api:3000';
+    const addresses = [...new Set(await resolve4('api'))];
+    assert.ok(addresses.length >= 2, 'at least two API replicas must be present');
     const route = '/v1/users/' + u.id + '/balance';
-    const options = { token: u.token, origin };
     const start = Date.now();
     const statuses = [];
     for (let offset = 0; offset < 601; offset += 25) {
-      const wave = Array.from({ length: Math.min(25, 601 - offset) }, () => request(route, options));
+      const wave = Array.from({ length: Math.min(25, 601 - offset) }, (_, i) => request(route, { token: u.token, origin: 'http://' + addresses[(offset + i) % addresses.length] + ':3000' }));
       statuses.push(...(await Promise.all(wave)).map((r) => r.status));
     }
     assert.ok(Date.now() - start < 60000, 'Requests must fit one Redis window');
@@ -37,7 +41,7 @@ async function main() {
     assert.ok(burst.some((r) => r.status === 429));
     assert.ok(burst.every((r) => [200, 429].includes(r.status)));
   } else {
-    throw new Error('Expected redis-down, ready or throttle');
+    throw new Error('Expected redis-down, postgres-down, ready or throttle');
   }
   console.log('Fault/security scenario passed:', mode);
 }

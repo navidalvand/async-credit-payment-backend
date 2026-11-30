@@ -22,6 +22,17 @@ const drainMs = integer('LOAD_DRAIN_MS', 180000, 1000, 900000);
 const db = new PrismaClient();
 const tag = 'load-' + randomUUID();
 const measurements = [];
+const gateFailures = [];
+function gate(condition, message) {
+  if (!condition) {
+    gateFailures.push(message);
+    console.error('GATE FAILED: ' + message);
+  }
+}
+async function scenario(label, work) {
+  try { await work(); }
+  catch (error) { gate(false, label + ': ' + error.message); }
+}
 const normalPayments = new Set();
 
 function percentile(values, p) {
@@ -50,7 +61,8 @@ async function wave(label, cases) {
     const t = performance.now();
     try {
       const result = await request(c.path, c.options);
-      const ok = result.status === c.status;
+      const write = c.status === 201 || c.status === 202 || c.route.startsWith('POST ');
+      const ok = result.status === c.status && (!write || typeof result.data?.id === 'string');
       if (ok && c.normalPayment) normalPayments.add(result.data.id);
       return { route: c.route, status: result.status, ok, ms: performance.now() - t, data: result.data };
     } catch (error) {
@@ -64,11 +76,11 @@ async function wave(label, cases) {
   const result = { label, peakOutstanding: peak, durationMs: Math.round(duration), overall, routes };
   measurements.push(result);
   console.log(JSON.stringify(result));
-  assert.equal(peak, cases.length, 'all requests issued concurrently');
+  gate(peak === cases.length, label + ': all requests must be issued concurrently');
   for (const [name, s] of Object.entries({ overall, ...routes })) {
-    assert.equal(s.unexpected, 0, label + ': unexpected response on ' + name);
-    assert.ok(s.p95 <= p95Limit, label + ': p95 exceeded on ' + name);
-    assert.ok(s.p99 <= p99Limit, label + ': p99 exceeded on ' + name);
+    gate(s.unexpected === 0, label + ': ' + s.unexpected + ' unexpected responses on ' + name);
+    gate(s.p95 <= p95Limit, label + ': p95 exceeded on ' + name);
+    gate(s.p99 <= p99Limit, label + ': p99 exceeded on ' + name);
   }
   return rows;
 }
@@ -146,36 +158,56 @@ async function main() {
   for (const [i, factory] of factories.entries()) {
     await wave('per-route-' + (i + 1), Array.from({ length: perRoute }, (_, j) => factory(wallets[j % wallets.length], j)));
   }
-  assert.ok((await terminal([...normalPayments])).every((p) => p.status === 'SUCCEEDED'));
+  await scenario('normal payment drain', async () => {
+    assert.ok(normalPayments.size > 0);
+    assert.ok((await terminal([...normalPayments])).every((p) => p.status === 'SUCCEEDED'));
+  });
 
   // Hot-wallet overspend: N different keys compete for exactly floor(N/2) credits.
-  const funds = Math.floor(concurrency / 2);
-  const hot = await create(funds);
-  const burst = await wave('hot-wallet-overspend', Array.from({ length: concurrency }, () => paymentCase(hot, tag)));
-  const outcomes = await terminal(burst.map((r) => r.data.id));
-  assert.equal(outcomes.length, concurrency);
-  assert.equal(outcomes.filter((p) => p.status === 'SUCCEEDED').length, funds);
-  assert.equal(outcomes.filter((p) => p.failureReason === 'INSUFFICIENT_FUNDS').length, concurrency - funds);
-  assert.equal((await db.user.findUniqueOrThrow({ where: { id: hot.id } })).balance, 0n);
+  await scenario('hot wallet accounting', async () => {
+    const funds = Math.floor(concurrency / 2);
+    const hot = await create(funds);
+    const burst = await wave('hot-wallet-overspend', Array.from({ length: concurrency }, () => paymentCase(hot, tag)));
+    const accepted = burst.filter((r) => r.ok);
+    const outcomes = await terminal(accepted.map((r) => r.data.id));
+    gate(outcomes.length === concurrency, 'hot wallet: all requests must be accepted');
+    // Include committed requests even when their HTTP response was lost under overload.
+    const persisted = await db.paymentRequest.findMany({ where: { userId: hot.id } });
+    const allOutcomes = await terminal(persisted.map((p) => p.id));
+    const successes = Math.min(funds, allOutcomes.length);
+    assert.equal(allOutcomes.filter((p) => p.status === 'SUCCEEDED').length, successes);
+    assert.equal(allOutcomes.filter((p) => p.failureReason === 'INSUFFICIENT_FUNDS').length, allOutcomes.length - successes);
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: hot.id } })).balance, BigInt(funds - successes));
+  });
 
   // Same-key storms must collapse to one logical debit and one logical top-up.
-  const replay = await create(10);
-  const key = randomUUID();
-  const duplicates = await wave('payment-idempotency-storm', Array.from({ length: concurrency }, () => paymentCase(replay, tag, key)));
-  const ids = [...new Set(duplicates.map((r) => r.data.id))];
-  assert.equal(ids.length, 1);
-  assert.equal((await terminal(ids))[0].status, 'SUCCEEDED');
-  assert.equal(await db.transaction.count({ where: { paymentId: ids[0] } }), 1);
-  const creditKey = randomUUID();
-  const credits = await wave('credit-idempotency-storm', Array.from({ length: concurrency }, () => creditCase(replay, 5, tag, creditKey)));
-  assert.equal(new Set(credits.map((r) => r.data.id)).size, 1);
-  assert.equal(await db.transaction.count({ where: { userId: replay.id, creditKey } }), 1);
-  assert.equal((await db.user.findUniqueOrThrow({ where: { id: replay.id } })).balance, 14n);
+  await scenario('payment and recharge replay accounting', async () => {
+    const replay = await create(10);
+    const key = randomUUID();
+    const duplicates = await wave('payment-idempotency-storm', Array.from({ length: concurrency }, () => paymentCase(replay, tag, key)));
+    const ids = [...new Set(duplicates.filter((r) => r.ok).map((r) => r.data.id))];
+    gate(ids.length === 1, 'payment replay responses must expose one payment ID');
+    const persisted = await db.paymentRequest.findMany({ where: { userId: replay.id, idempotencyKey: key } });
+    gate(persisted.length === 1, 'payment replay must create exactly one persisted payment');
+    if (persisted.length === 1) {
+      const [payment] = await terminal([persisted[0].id]);
+      gate(payment.status === 'SUCCEEDED', 'replay payment must succeed');
+      gate(await db.transaction.count({ where: { paymentId: payment.id } }) === 1, 'replay must debit once');
+    }
+    const creditKey = randomUUID();
+    const credits = await wave('credit-idempotency-storm', Array.from({ length: concurrency }, () => creditCase(replay, 5, tag, creditKey)));
+    assert.equal(new Set(credits.filter((r) => r.ok).map((r) => r.data.id)).size, 1);
+    assert.equal(await db.transaction.count({ where: { userId: replay.id, creditKey } }), 1);
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: replay.id } })).balance, 14n);
+  });
 
-  await waitFor(async () => (await db.outbox.count({ where: { publishedAt: null } })) === 0,
-    { timeout: drainMs, description: 'outbox drain' });
-  assert.equal(await db.paymentRequest.count({ where: { status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } } }), 0);
-  await reconcile();
+  await scenario('global drain and reconciliation', async () => {
+    await waitFor(async () => (await db.outbox.count({ where: { publishedAt: null } })) === 0,
+      { timeout: drainMs, description: 'outbox drain' });
+    assert.equal(await db.paymentRequest.count({ where: { status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } } }), 0);
+    await reconcile();
+  });
+  assert.equal(gateFailures.length, 0, gateFailures.join('\n'));
   console.log('All pressure scenarios and financial invariants passed.');
 }
 
@@ -184,7 +216,7 @@ main().catch((error) => { console.error(error); process.exitCode = 1; }).finally
     const output = process.env.LOAD_REPORT_DIR || '/test-results';
     mkdirSync(output, { recursive: true });
     writeFileSync(output + '/load-report.json', JSON.stringify({
-      concurrency, perRoute, p95Limit, p99Limit, passed: !process.exitCode, measurements,
+      concurrency, perRoute, p95Limit, p99Limit, passed: !process.exitCode, gateFailures, measurements,
     }, null, 2));
   } finally { await db.$disconnect(); }
 });

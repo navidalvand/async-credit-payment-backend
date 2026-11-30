@@ -55,6 +55,12 @@ jobs:
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- redis-down
           docker compose -f compose.yaml -f compose.test.yaml start redis
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
+      - name: PostgreSQL restart and readiness recovery
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml stop postgres
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- postgres-down
+          docker compose -f compose.yaml -f compose.test.yaml start postgres
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
       - name: Verify unchanged production throttling
         run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- throttle
       - name: Full backend coverage report and 80% gate
@@ -70,7 +76,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: verification-evidence
-          path: .test-results/
+          path: |
+            .test-results/coverage/
+            .test-results/compose.log
           include-hidden-files: true
       - if: always()
         run: docker compose down -v --remove-orphans
