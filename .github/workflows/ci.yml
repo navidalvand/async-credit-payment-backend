@@ -3,7 +3,7 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  quality:
+  verification:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -22,12 +22,21 @@ jobs:
           docker compose -f compose.yaml -f compose.test.yaml config --quiet
           docker compose -f compose.yaml -f compose.load.yaml config --quiet
       - name: Build, migrate and start instrumented replicas
+        id: start
         run: |
           docker compose -f compose.yaml -f compose.test.yaml up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
-      - name: Domain and service tests with strict core coverage
-        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e NODE_V8_COVERAGE=/test-results/raw/unit test npm run test:coverage:core
+      - name: All units and strict core coverage
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e NODE_V8_COVERAGE=/test-results/raw/unit test npm test
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:coverage:core
       - name: Real HTTP, database and broker acceptance
         run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm -e NODE_V8_COVERAGE=/test-results/raw/e2e test npm run test:e2e
+      - name: Install Chromium browser test dependencies
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Real admin panel in Chromium
+        run: npm run test:browser
       - name: Worker downtime recovery
         run: |
           docker compose -f compose.yaml -f compose.test.yaml stop worker
@@ -49,13 +58,41 @@ jobs:
       - name: Verify unchanged production throttling
         run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- throttle
       - name: Full backend coverage report and 80% gate
+        if: always() && steps.start.outcome == 'success'
         run: |
           docker compose -f compose.yaml -f compose.test.yaml stop api worker
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:coverage:report
-      - name: Start isolated high-capacity configuration
+      - if: always()
+        name: Collect logs
         run: |
-          docker compose -f compose.yaml -f compose.load.yaml up -d --no-deps --force-recreate --scale api=2 --scale worker=3 api worker
-          docker compose -f compose.yaml -f compose.load.yaml up -d --no-deps --force-recreate gateway
+          docker compose logs --no-color --tail=300 > .test-results/compose.log 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-evidence
+          path: .test-results/
+          include-hidden-files: true
+      - if: always()
+        run: docker compose down -v --remove-orphans
+  pressure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password
+      RABBITMQ_PASSWORD: ci-rabbit-password
+      REDIS_PASSWORD: ci-redis-password
+      ADMIN_TOKEN: ci-only-admin-token-0123456789-abcdefgh
+      SIMULATE_FAILURES: 'false'
+      COMPOSE_PROJECT_NAME: credit-pressure
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable evidence directory
+        run: |
+          mkdir -p .test-results
+          chmod 777 .test-results
+          docker compose -f compose.yaml -f compose.load.yaml config --quiet
+      - name: Build and start isolated capacity stack
+        run: docker compose -f compose.yaml -f compose.load.yaml up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
       - name: 22,000+ HTTP requests and financial invariant checks
         run: docker compose -f compose.yaml -f compose.load.yaml --profile test run --rm --no-deps test npm run test:load
       - if: always()
@@ -65,7 +102,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: quality-evidence
+          name: pressure-evidence
           path: .test-results/
           include-hidden-files: true
       - if: always()

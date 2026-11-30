@@ -8,6 +8,7 @@ const { base, request, expectStatus, waitFor } = require('./support/http.cjs');
 // Destructive fixture creation is allowed only on an explicitly enabled, isolated test stack.
 assert.equal(process.env.LOAD_TEST_CONFIRM, 'isolated-test-stack');
 assert.ok(['gateway', 'localhost', '127.0.0.1'].includes(new URL(base).hostname));
+assert.ok(['postgres', 'localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL).hostname));
 function integer(name, fallback, min, max) {
   const value = Number(process.env[name] || fallback);
   assert.ok(Number.isInteger(value) && value >= min && value <= max, name);

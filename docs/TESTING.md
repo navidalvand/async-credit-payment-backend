@@ -17,7 +17,7 @@ This is an executable acceptance plan, not a claim that the tests have passed. A
 | Technical-only retries, bounded backoff | domain.test.cjs, services.test.cjs, e2e.test.cjs |
 | Duplicate request/message protection | e2e.test.cjs, load.cjs same-key storms |
 | Daily/monthly/yearly reporting, users, detail, history, usage | acceptance.test.cjs, load.cjs |
-| Admin panel | HTTP shell/script and admin data API checks; browser interaction is not automated |
+| Admin panel | HTTP shell/script, admin data API checks and Chromium browser workflow (admin.spec.cjs) |
 | Security/authorization | acceptance.test.cjs, faults.cjs Redis fail-closed and production throttling |
 | Invalid broker input | acceptance.test.cjs dead-letter assertion |
 | Scaled deployment | CI runs 2 API and 3 worker replicas with real PostgreSQL, Redis and RabbitMQ |
@@ -26,8 +26,8 @@ CANCELLED is optional in the assignment and is not implemented. Insufficient fun
 
 ## Quality gates
 
-1. Install pinned direct dependencies, validate Prisma, compile with strict TypeScript and run architecture, domain and service unit tests.
-2. Run real HTTP and broker integration tests through the gateway with two API and three worker replicas.
+1. Install pinned direct dependencies, validate Prisma, compile with strict TypeScript and run architecture, domain, account, auth, reporting, broker, relay and service unit tests.
+2. Run real HTTP and broker integration tests through the gateway with two API and three worker replicas. Run Chromium against the real admin panel: authorization failure/success, provisioning, credit, details, transactions, all report periods and clearing the session.
 3. Stop all workers and then separately stop RabbitMQ; accept a payment during each outage, restart dependencies and prove one debit. Stop Redis; require liveness 200, readiness 503 and protected requests 503. Restore and verify readiness.
 4. Production defenses: a fresh authenticated identity receives exactly 600 allowed requests and one HTTP 429 within a Redis window; the standard gateway sheds burst traffic with 429 and no 5xx.
 5. Collect V8 execution data from unit tests and all application replicas, including graceful shutdown. c8 includes every compiled backend file (including unexecuted files), excludes dependencies and tests, generates HTML/LCOV/JSON, and fails below 80% in any of lines, branches, functions or statements. This is aggregate backend coverage, not an assertion of every file independently achieving 80%. Core unit coverage is checked separately.
@@ -50,7 +50,7 @@ Each wave requires zero unexpected statuses and p95 <= 5,000 ms and p99 <= 10,00
 
 ## Reproduce
 
-Use the GitHub Actions Quality gates workflow (push, PR, or manual dispatch). It provisions the complete stack, runs unit/E2E/fault tests, gates coverage, switches to the capacity overlay, runs pressure tests and uploads evidence even when a gate fails. Inspect the failure logs before changing thresholds.
+Use the GitHub Actions Quality gates workflow (push, PR, or manual dispatch). It runs separate verification and pressure jobs on independent fresh stacks so a coverage failure cannot suppress the pressure run. Both jobs upload evidence even when a gate fails. Inspect the failure logs before changing thresholds.
 
 For local execution use an isolated Compose project and real Docker. Generate fresh test credentials as described in README. Create .test-results/raw and allow the non-root test containers to write to the directory. Use compose.yaml + compose.test.yaml for coverage/fault tests and compose.yaml + compose.load.yaml for capacity tests. The workflow is the canonical command sequence. Remove containers and volumes afterwards; never run destructive teardown against a production Compose project.
 

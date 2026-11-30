@@ -119,3 +119,31 @@ test('invalid broker payload is dead-lettered without creating a payment', { tim
     await connection.close();
   }
 });
+
+test('credit ceiling and idempotency keys are scoped to each account; reports reconcile exactly', { timeout: 120000 }, async () => {
+  const one = await expectStatus('/v1/admin/users', post({ name: 'ceiling-' + randomUUID() }), 201);
+  const two = await expectStatus('/v1/admin/users', post({ name: 'scope-' + randomUUID() }), 201);
+  const key = randomUUID();
+  const credit = (u, amount, k = key) => expectStatus('/v1/admin/users/' + u.id + '/credits', post({ amount, reference: 'ceiling' }, k), 200);
+  await credit(one, 1000000000000);
+  await credit(two, 100);
+  await expectStatus('/v1/admin/users/' + one.id + '/credits', post({ amount: 1, reference: 'excess' }, randomUUID()), 409);
+  assert.equal((await db.user.findUniqueOrThrow({ where: { id: one.id } })).balance, 1000000000000n);
+  assert.equal(await db.transaction.count({ where: { userId: one.id } }), 1);
+  const payKey = randomUUID();
+  const submit = (u) => expectStatus('/v1/payments', post({ userId: u.id, amount: 1, reference: 'scope', description: 'Scoped key' }, payKey, u.token), 202);
+  const ids = [(await submit(one)).id, (await submit(two)).id];
+  assert.notEqual(ids[0], ids[1]);
+  await waitFor(async () => (await db.paymentRequest.count({ where: { id: { in: ids }, status: 'SUCCEEDED' } })) === 2, { description: 'scoped payments' });
+  const txs = await db.transaction.findMany({ where: { createdAt: { gte: new Date(from), lt: new Date(to) } } });
+  const totals = txs.reduce((sum, tx) => {
+    sum[tx.type] += tx.amount;
+    return sum;
+  }, { CREDIT: 0n, DEBIT: 0n });
+  for (const period of ['day', 'month', 'year']) {
+    const rows = await expectStatus(report(period), {}, 200);
+    assert.equal(rows.reduce((n, r) => n + BigInt(r.credits), 0n), totals.CREDIT);
+    assert.equal(rows.reduce((n, r) => n + BigInt(r.debits), 0n), totals.DEBIT);
+    assert.equal(rows.reduce((n, r) => n + BigInt(r.transactions), 0n), BigInt(txs.length));
+  }
+});
