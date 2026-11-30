@@ -71,7 +71,10 @@ jobs:
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
       - name: Verify unchanged production throttling
         if: always() && steps.start.outcome == 'success'
-        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- throttle
+        run: |
+          # Inspect every running API container; Docker DNS need not expose every replica.
+          replicas=$(docker compose -f compose.yaml -f compose.test.yaml ps -q api | xargs -r docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e API_REPLICA_HOSTS="$replicas" test npm run test:faults -- throttle
       - name: Full backend coverage report and 80% gate
         if: always() && steps.start.outcome == 'success'
         run: |

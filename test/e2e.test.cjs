@@ -1,3 +1,7 @@
+/**
+ * Financial integration tests for concurrent requests, replays, retry exhaustion and ledger reconciliation.
+ */
+
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -115,6 +119,7 @@ test('concurrent payments, idempotency, ledger, auth, reports and broker redeliv
     await conn.close();
   }
   await sleep(1000);
+  // Independent ledger summation must agree with the stored aggregate balance.
   const result = await reconcile(u);
   assert.equal(result.balance, 0n);
   assert.equal(result.rows.filter(r => r.type === 'DEBIT').length, 11);

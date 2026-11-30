@@ -1,3 +1,7 @@
+/**
+ * Black-box HTTP acceptance against actual replicas and services, with independent database assertions.
+ */
+
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -14,6 +18,7 @@ const report = (period, start = from, end = to) =>
   '/v1/admin/reports?' + new URLSearchParams({ period, from: start, to: end });
 
 test('all 14 HTTP routes: valid contracts, authorization, validation and exact money', { timeout: 120000 }, async () => {
+  // Public probes and static assets must work without credentials.
   for (const route of ['/health/live', '/health/ready', '/admin', '/admin.js']) {
     const r = await request(route, { token: null });
     assert.equal(r.status, 200, route);
@@ -75,7 +80,9 @@ test('all 14 HTTP routes: valid contracts, authorization, validation and exact m
   await expectStatus(account + '/credits', post({ amount: 1, reference: 'forbidden' }, randomUUID(), user.token), 403);
 
   // Invalid requests must neither create payment rows nor change the wallet.
-  const before = await db.paymentRequest.count({ where: { userId: user.id } });
+  const before = await db.paymentRequest.count({
+    where: { userId: user.id },
+  });
   for (const amount of [0, -1, 1.5, '100', 1000000000001]) {
     await expectStatus('/v1/payments', post({ ...body, amount }, randomUUID(), user.token), 400);
   }
@@ -135,7 +142,10 @@ test('credit ceiling and idempotency keys are scoped to each account; reports re
   const ids = [(await submit(one)).id, (await submit(two)).id];
   assert.notEqual(ids[0], ids[1]);
   await waitFor(async () => (await db.paymentRequest.count({ where: { id: { in: ids }, status: 'SUCCEEDED' } })) === 2, { description: 'scoped payments' });
-  const txs = await db.transaction.findMany({ where: { createdAt: { gte: new Date(from), lt: new Date(to) } } });
+  // Recompute the same UTC reporting window directly from the ledger.
+  const txs = await db.transaction.findMany({
+    where: { createdAt: { gte: new Date(from), lt: new Date(to) } },
+  });
   const totals = txs.reduce((sum, tx) => {
     sum[tx.type] += tx.amount;
     return sum;

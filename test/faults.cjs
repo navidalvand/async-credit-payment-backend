@@ -1,6 +1,11 @@
+/**
+ * Run each fault scenario only on the disposable stack. The workflow controls the actual dependency outages.
+ */
+
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { resolve4 } = require('node:dns/promises');
+const { isIP } = require('node:net');
 const { request, expectStatus, waitFor } = require('./support/http.cjs');
 
 async function main() {
@@ -22,13 +27,24 @@ async function main() {
   } else if (mode === 'throttle') {
     // Use a fresh identity and the internal API service to isolate Redis from ingress throttling.
     const u = await expectStatus('/v1/admin/users', { method: 'POST', body: { name: 'rate-' + randomUUID() } }, 201);
-    const addresses = [...new Set(await resolve4('api'))];
+    // CI provides the actual container IPs; DNS can return only one answer.
+    // Direct requests prove the Redis budget is shared across distinct processes.
+    const configured = process.env.API_REPLICA_HOSTS;
+    const candidates = configured ? configured.trim().split(/\s+/) : await resolve4('api');
+    const addresses = [...new Set(candidates)];
+    assert.ok(addresses.every((address) => isIP(address) === 4), 'Expected IPv4 replica addresses');
     assert.ok(addresses.length >= 2, 'at least two API replicas must be present');
     const route = '/v1/users/' + u.id + '/balance';
     const start = Date.now();
     const statuses = [];
     for (let offset = 0; offset < 601; offset += 25) {
-      const wave = Array.from({ length: Math.min(25, 601 - offset) }, (_, i) => request(route, { token: u.token, origin: 'http://' + addresses[(offset + i) % addresses.length] + ':3000' }));
+      const wave = Array.from({ length: Math.min(25, 601 - offset) }, (_, i) => {
+        const address = addresses[(offset + i) % addresses.length];
+        return request(route, {
+          token: u.token,
+          origin: 'http://' + address + ':3000',
+        });
+      });
       statuses.push(...(await Promise.all(wave)).map((r) => r.status));
     }
     assert.ok(Date.now() - start < 60000, 'Requests must fit one Redis window');
@@ -45,4 +61,7 @@ async function main() {
   }
   console.log('Fault/security scenario passed:', mode);
 }
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

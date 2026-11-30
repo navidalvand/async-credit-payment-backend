@@ -1,3 +1,7 @@
+/**
+ * Burst load harness for isolated synthetic accounts. Latency and accounting gates must both pass.
+ */
+
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
@@ -35,10 +39,12 @@ async function scenario(label, work) {
 }
 const normalPayments = new Set();
 
+/** Nearest-rank percentile of observed client latencies, in milliseconds. */
 function percentile(values, p) {
   const sorted = [...values].sort((a, b) => a - b);
   return Math.round(sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)] * 100) / 100;
 }
+/** Report errors and latency independently: a fast failure is still a failure. */
 function stats(rows, duration) {
   const latencies = rows.map((r) => r.ms);
   return {
@@ -100,6 +106,7 @@ async function create(balance) {
   if (balance) await expectStatus(adminUserPath(u) + '/credits', post({ amount: balance, reference: tag }, randomUUID()), 200);
   return u;
 }
+/** Poll terminal states in bounded chunks to avoid making the test itself a DB bottleneck. */
 async function terminal(ids) {
   const unique = [...new Set(ids)];
   const batches = [];
@@ -125,6 +132,7 @@ async function reconcile() {
   for (const [name, violations] of Object.entries(result)) assert.equal(violations.length, 0, name);
 }
 
+/** Prepare isolated fixtures, exercise every route, then verify the financial invariants. */
 async function main() {
   await waitFor(async () => {
     try { return (await request('/health/ready', { token: null })).status === 200; }
@@ -137,6 +145,7 @@ async function main() {
   const from = new Date(Date.now() - 86400000).toISOString();
   const to = new Date(Date.now() + 86400000).toISOString();
   const get = (route, path, token) => ({ route, path, status: 200, options: { token } });
+  // One factory per public or protected HTTP route; writes use synthetic data only.
   const factories = [
     () => get('GET /health/live', '/health/live', null),
     () => get('GET /health/ready', '/health/ready', null),
@@ -211,7 +220,11 @@ async function main() {
   console.log('All pressure scenarios and financial invariants passed.');
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {
+// Persist evidence even after failed assertions so CI can explain a failed gate.
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(async () => {
   try {
     const output = process.env.LOAD_REPORT_DIR || '/test-results';
     mkdirSync(output, { recursive: true });

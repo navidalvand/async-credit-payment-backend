@@ -1,3 +1,7 @@
+/**
+ * Merge coverage snapshots from all replicas and enforce the four global coverage thresholds.
+ */
+
 const assert = require('node:assert/strict');
 const { readdirSync, mkdirSync, copyFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -7,7 +11,9 @@ const root = '/test-results';
 const raw = join(root, 'raw');
 const merged = join(root, 'merged');
 mkdirSync(merged, { recursive: true });
-const folders = readdirSync(raw, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+// Require evidence from both HTTP replicas and all three background workers.
+const folders = readdirSync(raw, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory());
 assert.ok(folders.filter((f) => f.name.startsWith('api-')).length >= 2, 'missing API coverage replicas');
 assert.ok(folders.filter((f) => f.name.startsWith('worker-')).length >= 3, 'missing worker coverage replicas');
 assert.ok(folders.some((f) => f.name === 'unit'), 'missing unit coverage');
@@ -19,10 +25,19 @@ for (const folder of folders) {
 }
 // Include every compiled application file, even files that no test executed.
 // Do not count test code, dependencies or generated Prisma Client.
-const args = ['--all', '--src', 'dist', '--include', 'dist/**/*.js',
-  '--temp-directory', merged, '--reports-dir', join(root, 'coverage')];
+const args = [
+  '--all',
+  '--src', 'dist',
+  '--include', 'dist/**/*.js',
+  '--temp-directory', merged,
+  '--reports-dir', join(root, 'coverage'),
+];
 function c8(command, extra) {
-  const run = spawnSync(process.execPath, ['node_modules/c8/bin/c8.js', command, ...args, ...extra], { stdio: 'inherit' });
+  const run = spawnSync(
+    process.execPath,
+    ['node_modules/c8/bin/c8.js', command, ...args, ...extra],
+    { stdio: 'inherit' },
+  );
   assert.equal(run.status, 0, 'coverage command failed: ' + command);
 }
 c8('report', ['--reporter=text', '--reporter=html', '--reporter=json-summary', '--reporter=lcov']);

@@ -1,3 +1,7 @@
+/**
+ * Boundary tests for authentication, accounts, configuration, broker confirms and dependency failures.
+ */
+
 require('reflect-metadata');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,6 +30,7 @@ const validAdmin = 'a'.repeat(64);
 const validUser = 'b'.repeat(64);
 const httpError = (status) => (error) => error.getStatus() === status;
 
+/** Restore global environment state even if an assertion fails. */
 function withEnv(changes, work) {
   const prior = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
   for (const [key, value] of Object.entries(changes)) {
@@ -206,6 +211,7 @@ test('consumer validates jobs and propagates failed durable bookkeeping', async 
   await assert.rejects(consumer.handle(msg(JSON.stringify(job))), /database unavailable/);
 });
 
+// A confirm-channel double can exercise ambiguous delivery outcomes without a live broker.
 function publisher(mode = 'ok') {
   const channel = new EventEmitter();
   channel.sendToQueue = (queue, body, options, callback) => {

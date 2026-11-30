@@ -1,16 +1,26 @@
+/**
+ * Shared HTTP test client. Keep status assertions and bounded polling consistent across integration suites.
+ */
+
 const assert = require('node:assert/strict');
 
 const base = process.env.API_URL || 'http://localhost:3000';
 const admin = process.env.ADMIN_TOKEN;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function request(path, { method = 'GET', token = admin, body, key, origin = base } = {}) {
+/** Return the actual response; callers decide which HTTP status is expected. */
+async function request(
+  path,
+  { method = 'GET', token = admin, body, key, origin = base } = {},
+) {
   const headers = {};
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (key !== undefined) headers['Idempotency-Key'] = key;
   const response = await fetch(origin + path, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30000),
   });
   const raw = await response.text();
@@ -25,7 +35,11 @@ async function expectStatus(path, options, status) {
   return result.data;
 }
 
-async function waitFor(probe, { timeout = 120000, interval = 250, description = 'condition' } = {}) {
+/** Poll asynchronous work with a deadline rather than a fixed arbitrary sleep. */
+async function waitFor(
+  probe,
+  { timeout = 120000, interval = 250, description = 'condition' } = {},
+) {
   const deadline = Date.now() + timeout;
   do {
     const value = await probe();

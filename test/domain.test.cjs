@@ -1,3 +1,7 @@
+/**
+ * Pure payment-policy tests: failure simulation, retry classification, job shape and deterministic hashing.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { isJob, isTerminal, retryDelay, shouldSimulateFailure, isTechnical, SimulatedTechnicalError } = require('../dist/payments/domain/payment-policy');

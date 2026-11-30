@@ -1,3 +1,7 @@
+/**
+ * Static contract checks. Parse TypeScript without starting Nest or touching external services.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

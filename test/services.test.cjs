@@ -1,3 +1,7 @@
+/**
+ * Transactional service unit tests. Doubles model commit/rollback; real locking is exercised by integration and pressure tests.
+ */
+
 require("reflect-metadata");
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,14 +36,18 @@ function database({ balance = 1000n, payment = null } = {}) {
         },
         paymentEvent: { create: async ({ data }) => draft.events.push(data) },
         outbox: { create: async ({ data }) => draft.outbox.push(data) },
-        user: { findUnique: async () => ({ id: userId }), updateMany: async ({ where, data }) => {
-          calls.push('debit');
-          if (draft.balance < where.balance.gte) return { count: 0 };
-          draft.balance -= data.balance.decrement;
-          return { count: 1 };
-        } },
+        user: {
+          findUnique: async () => ({ id: userId }),
+          updateMany: async ({ where, data }) => {
+            calls.push('debit');
+            if (draft.balance < where.balance.gte) return { count: 0 };
+            draft.balance -= data.balance.decrement;
+            return { count: 1 };
+          },
+        },
         transaction: { create: async ({ data }) => draft.ledger.push(data) },
       };
+      // Publish the draft only after the callback succeeds; a thrown error rolls it back.
       const result = await work(tx);
       state = draft;
       return result;
