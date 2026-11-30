@@ -55,3 +55,17 @@ Use the GitHub Actions Quality gates workflow (push, PR, or manual dispatch). It
 For local execution use an isolated Compose project and real Docker. Generate fresh test credentials as described in README. Create .test-results/raw and allow the non-root test containers to write to the directory. Use compose.yaml + compose.test.yaml for coverage/fault tests and compose.yaml + compose.load.yaml for capacity tests. The workflow is the canonical command sequence. Remove containers and volumes afterwards; never run destructive teardown against a production Compose project.
 
 Artifacts: .test-results/coverage (HTML/LCOV/JSON), .test-results/load-report.json, CI command logs. A missing report or failed gate is NOT a passing result. Coverage and latency claims must quote actual generated artifacts, date, hardware and configuration.
+
+## Observed CI results (2026-11-30)
+
+[Run 46438385149](https://github.com/navidalvand/async-credit-payment-backend/actions/runs/46438385149), commit d97ecce, passed the pressure job and the full coverage gate. The verification job failed only at the cross-replica throttling test because Docker DNS returned fewer than two addresses. The corrected test uses IPs obtained directly from the running Compose containers; thresholds and production rate budgets are unchanged.
+
+- Architecture: 5/5; units: 24/24; live integration: 5/5.
+- Browser, worker/broker recovery, Redis and PostgreSQL restart checks passed.
+- Whole backend: lines and statements 98.61%, branches 98.15%, functions 97.91%.
+- Pressure: all 22,000 requests completed with expected statuses, all accounting invariants passed.
+- Mixed 2,000-call wave: 837 requests/s, p95 1,980.62 ms.
+- Hot-wallet 2,000-call wave: 2,000 accepted, p95 4,752.42 ms, exactly 1,000 successful and 1,000 insufficient-funds outcomes.
+- Same-key payment and recharge storms: no unexpected HTTP responses or duplicate ledger effects.
+
+These are results from one CI environment and one specific commit. They do not establish sustained production throughput or multi-host HA. The subsequent readability and replica-discovery revision needs its own successful run.

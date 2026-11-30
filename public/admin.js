@@ -1,7 +1,10 @@
 'use strict';
 // Tiny same-origin admin client. Keep credentials in the password field, never browser storage.
 const $ = id => document.getElementById(id);
-let skip = 0, txSkip = 0, selected = '';
+// Account and transaction listings maintain separate pagination cursors.
+let skip = 0;
+let txSkip = 0;
+let selected = '';
 const take = 50;
 const show = (id, data) => {
   $(id).textContent = JSON.stringify(data, null, 2);
@@ -9,7 +12,8 @@ const show = (id, data) => {
 // Build DOM nodes and use textContent so user-provided values cannot inject HTML.
 
 function table(id, rows, keys, choose) {
-  const t = document.createElement('table'), h = t.insertRow();
+  const t = document.createElement('table');
+  const h = t.insertRow();
   for (const key of keys) {
     const th = document.createElement('th');
     th.textContent = key;
@@ -39,7 +43,12 @@ async function api(path, method = 'GET', body, key) {
     headers['Content-Type'] = 'application/json';
   if (key)
     headers['Idempotency-Key'] = key;
-  const r = await fetch('/v1/admin' + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const r = await fetch('/v1/admin' + path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+  });
   const data = await r.json();
   if (!r.ok)
     throw Error(`${r.status}: ${JSON.stringify(data.message)}`);
@@ -112,10 +121,20 @@ bind('txNext', async () => {
 // Rotate the credit key only after a successful response; a failed network call can reuse it.
 bind('credit', async () => {
   const id = $('user').value.trim();
-  show('creditOutput', await api(`/users/${encodeURIComponent(id)}/credits`, 'POST', { amount: Number($('amount').value), reference: $('reference').value }, $('key').value));
+  const credit = await api(
+    `/users/${encodeURIComponent(id)}/credits`,
+    'POST',
+    {
+      amount: Number($('amount').value),
+      reference: $('reference').value,
+    },
+    $('key').value,
+  );
+  show('creditOutput', credit);
   $('key').value = crypto.randomUUID();
   await details();
 });
+// Reports use explicit UTC boundaries to match the server's period aggregation.
 bind('report', async () => {
   const params = new URLSearchParams({
     period: $('period').value,

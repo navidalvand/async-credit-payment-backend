@@ -61,3 +61,18 @@ Do not represent configured concurrency or coverage thresholds as observed produ
   pins the runner to Ubuntu 24.04 and imports TypeScript helpers from tslib instead of emitting
   duplicated compiler-only decorator branches in every application file. Thresholds remain unchanged.
 - Repair has not yet been verified by a completed CI run.
+
+2026-11-30 — observed CI run 46438385149 (commit d97ecce)
+- Build, migrations, architecture (5/5), unit tests (24/24), real integration (5/5):
+  passed.
+- Chromium UI and worker, RabbitMQ, Redis and PostgreSQL outage/recovery: passed.
+- Full coverage: statements and lines 98.61%, branches 98.15%, functions 97.91%.
+- Pressure job: PASSED; 22,000 measured HTTP requests, zero unexpected statuses.
+  Mixed 2,000-request burst: p95 1,980.62 ms, 837 req/s.
+  Hot wallet: all 2,000 accepted, p95 4,752.42 ms; financial invariants passed.
+  Both idempotency storms: passed.
+- Verification job: FAILED only at cross-replica throttling discovery (Docker DNS
+  returned one address). The subsequent revision explicitly inspects both running
+  Compose API containers and passes their addresses to the test.
+- Readability revision reviewed all 47 TS files and 13 JS test/support scripts.
+  JavaScript edits syntax-checked; the final revision requires fresh CI.

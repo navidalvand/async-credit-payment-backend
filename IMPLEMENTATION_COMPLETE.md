@@ -274,3 +274,7 @@ The repository files are the authoritative implementation. The former inline sou
 - [`test/e2e.test.cjs`](test/e2e.test.cjs)
 - [`test/recovery.cjs`](test/recovery.cjs)
 - [`tsconfig.json`](tsconfig.json)
+
+## Current verification and code walkthrough
+
+See [the source reading guide](docs/CODE_GUIDE.md), [strict testing strategy](docs/TESTING.md) and [verification history](VERIFICATION.txt) for subsequent measured CI results. Earlier local limitations in this document describe the original implementation environment, not the current CI capability.

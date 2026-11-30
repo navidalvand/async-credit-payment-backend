@@ -1,4 +1,5 @@
 # Test-only instrumentation; do not use in production.
+# HOSTNAME separates raw V8 snapshots by replica, avoiding overwritten evidence.
 services:
   api:
     command: [sh, -c, 'export NODE_V8_COVERAGE=/test-results/raw/api-$$HOSTNAME; exec node --require ./test/coverage-preload.cjs dist/main.js']
