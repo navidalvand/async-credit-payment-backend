@@ -165,7 +165,10 @@ test('payment lookup scopes ownership and missing payments, missing accounts fai
   let args;
   const service = new PaymentsService({
     paymentRequest: { findFirst: async (input) => { args = input; return input.where.id === paymentId ? { id: paymentId } : null; } },
-    atomic: (work) => work({ $queryRaw: async () => [] }),
+    atomic: (work) => work({
+      paymentRequest: { findUnique: async () => null },
+      user: { findUnique: async () => null },
+    }),
   });
   assert.equal((await service.get(paymentId, userId)).id, paymentId);
   assert.deepEqual(args.where, { id: paymentId, userId });

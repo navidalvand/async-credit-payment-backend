@@ -58,7 +58,7 @@ flowchart TD
 ### 2.3 Payment sequence and crash recovery
 
 1. Authenticate the caller, check user ownership, validate fields and key.
-2. Lock the account row briefly to serialize duplicate submission decisions; check existing idempotency key.
+2. Check the existing idempotency key and account. Use conflict-safe insertion on the unique key rather than locking the account; only the winning transaction persists the payment's audit events and outbox.
 3. Insert PENDING payment, CREATED event, outbox row and QUEUED event; set QUEUED, commit. Return 202. This means durably accepted, not paid or necessarily published to RabbitMQ.
 4. A relay selects a due unpublished row using `FOR UPDATE SKIP LOCKED`; sends a persistent, mandatory message to a durable quorum queue; waits for publisher confirm; marks published and commits. If the relay crashes after confirm before marking published, the next relay can publish again. This is intentional at-least-once delivery.
 5. A consumer validates the job; locks the payment row; ignores terminal or stale generation; records PROCESSING and PROCESSING_STARTED in the transaction. It attempts conditional debit, then failure simulation, ledger insertion and terminal state/event.

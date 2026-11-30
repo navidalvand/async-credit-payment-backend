@@ -1,10 +1,10 @@
 import { Prisma } from '@prisma/client';
 
-/** Lock the account for the remainder of the caller's transaction. */
+/** Serialize wallet mutations without blocking foreign-key checks on non-key columns. */
 export async function lockUser(tx: Prisma.TransactionClient, id: string) {
   const rows = await tx.$queryRaw<{
     id: string;
-  }[]> `SELECT id FROM users WHERE id=${id}::uuid FOR UPDATE`;
+  }[]> `SELECT id FROM users WHERE id=${id}::uuid FOR NO KEY UPDATE`;
   return rows.length > 0;
 }
 

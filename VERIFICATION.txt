@@ -46,3 +46,18 @@ Executed in the authoring environment before the new quality suites were pushed:
 - Eight new JavaScript test/support files syntax-checked from the remote source. Subsequent
   pressure/fault refinements require the CI runtime gate.
 Do not represent configured concurrency or coverage thresholds as observed production results.
+
+2026-11-30 — observed CI run 46436167240 (commit 8f0a99e)
+- Docker build, migrations and scaled startup: passed.
+- Architecture: 5/5. Units: 23/23. Real integration tests: 5/5.
+- Full coverage: statements 96.69%, lines 96.69%, functions 98.70%, branches 75.14% (FAILED).
+- Chromium installation: failed because Playwright 1.51.1 does not support Ubuntu 26.04.
+- Recovery steps were skipped after browser setup failed.
+- 2,000-call mixed burst: 0 unexpected responses; 849 requests/s; p95 1,996.99 ms.
+- All fourteen 1,000-call endpoint bursts: 0 unexpected responses.
+- Hot-wallet burst: 990 accepted, 1,010 HTTP 500, p95 7,485.29 ms (FAILED).
+- Both 2,000-call idempotency storms: 0 unexpected responses.
+- The repair removes the unnecessary wallet lock from submission, uses conflict-safe unique inserts,
+  pins the runner to Ubuntu 24.04 and imports TypeScript helpers from tslib instead of emitting
+  duplicated compiler-only decorator branches in every application file. Thresholds remain unchanged.
+- Repair has not yet been verified by a completed CI run.

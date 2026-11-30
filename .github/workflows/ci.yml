@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   verification:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
       POSTGRES_PASSWORD: ci-postgres-password
@@ -38,30 +38,39 @@ jobs:
       - name: Real admin panel in Chromium
         run: npm run test:browser
       - name: Worker downtime recovery
+        if: always() && steps.start.outcome == 'success'
         run: |
+          trap 'docker compose -f compose.yaml -f compose.test.yaml start worker' EXIT
           docker compose -f compose.yaml -f compose.test.yaml stop worker
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=worker test node test/recovery.cjs submit
           docker compose -f compose.yaml -f compose.test.yaml start worker
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=worker test node test/recovery.cjs verify
       - name: RabbitMQ downtime recovery
+        if: always() && steps.start.outcome == 'success'
         run: |
+          trap 'docker compose -f compose.yaml -f compose.test.yaml start rabbitmq' EXIT
           docker compose -f compose.yaml -f compose.test.yaml stop rabbitmq
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=broker test node test/recovery.cjs submit
           docker compose -f compose.yaml -f compose.test.yaml start rabbitmq
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=broker test node test/recovery.cjs verify
       - name: Redis failure and recovery
+        if: always() && steps.start.outcome == 'success'
         run: |
+          trap 'docker compose -f compose.yaml -f compose.test.yaml start redis' EXIT
           docker compose -f compose.yaml -f compose.test.yaml stop redis
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- redis-down
           docker compose -f compose.yaml -f compose.test.yaml start redis
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
       - name: PostgreSQL restart and readiness recovery
+        if: always() && steps.start.outcome == 'success'
         run: |
+          trap 'docker compose -f compose.yaml -f compose.test.yaml start postgres' EXIT
           docker compose -f compose.yaml -f compose.test.yaml stop postgres
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- postgres-down
           docker compose -f compose.yaml -f compose.test.yaml start postgres
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
       - name: Verify unchanged production throttling
+        if: always() && steps.start.outcome == 'success'
         run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- throttle
       - name: Full backend coverage report and 80% gate
         if: always() && steps.start.outcome == 'success'
@@ -83,7 +92,7 @@ jobs:
       - if: always()
         run: docker compose down -v --remove-orphans
   pressure:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
       POSTGRES_PASSWORD: ci-postgres-password

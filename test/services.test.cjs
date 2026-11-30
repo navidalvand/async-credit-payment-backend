@@ -23,15 +23,16 @@ function database({ balance = 1000n, payment = null } = {}) {
         $queryRaw: async () => { calls.push('lock'); return [{ id: userId }]; },
         paymentRequest: {
           findUnique: async () => draft.payment,
-          create: async ({ data }) => {
-            draft.payment = { ...data, id: paymentId, status: 'PENDING', attempt: 1 };
-            return draft.payment;
+          createManyAndReturn: async ({ data, skipDuplicates }) => {
+            assert.equal(skipDuplicates, true);
+            draft.payment = { ...data[0], id: paymentId, status: 'PENDING', attempt: 1 };
+            return [draft.payment];
           },
           update: async ({ data }) => { Object.assign(draft.payment, data); return draft.payment; },
         },
         paymentEvent: { create: async ({ data }) => draft.events.push(data) },
         outbox: { create: async ({ data }) => draft.outbox.push(data) },
-        user: { updateMany: async ({ where, data }) => {
+        user: { findUnique: async () => ({ id: userId }), updateMany: async ({ where, data }) => {
           calls.push('debit');
           if (draft.balance < where.balance.gte) return { count: 0 };
           draft.balance -= data.balance.decrement;
@@ -122,4 +123,45 @@ test('retry exhaustion and unexpected errors are terminal', async () => {
     assert.equal(f.state().payment.failureReason, reason);
     assert.equal(f.state().outbox.length, 0);
   }
+});
+
+
+test('a concurrent submission winner is returned without duplicate audit or outbox writes', async () => {
+  const requestHash = sha256(JSON.stringify([userId, 100, 'invoice', 'test']));
+  const winner = { ...queued(), requestHash };
+  let lookups = 0;
+  let accountLocks = 0;
+
+  const service = new PaymentsService({
+    atomic: (work) => work({
+      $queryRaw: async () => {
+        accountLocks++;
+        throw Error('Submission must not lock the wallet');
+      },
+      user: { findUnique: async () => ({ id: userId }) },
+      paymentRequest: {
+        findUnique: async () => null,
+        createManyAndReturn: async ({ skipDuplicates }) => {
+          assert.equal(skipDuplicates, true);
+          return [];
+        },
+        findUniqueOrThrow: async ({ where }) => {
+          lookups++;
+          assert.deepEqual(where.userId_idempotencyKey, {
+            userId,
+            idempotencyKey: 'same-key',
+          });
+          return winner;
+        },
+      },
+    }),
+  });
+
+  assert.equal((await service.submit(input, 'same-key')).id, paymentId);
+  await assert.rejects(
+    service.submit({ ...input, amount: 101 }, 'same-key'),
+    /Idempotency key payload mismatch/,
+  );
+  assert.equal(lookups, 2);
+  assert.equal(accountLocks, 0);
 });

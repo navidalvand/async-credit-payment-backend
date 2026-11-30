@@ -60,7 +60,7 @@ Each feature owns its controllers, DTOs and services. DatabaseModule and RedisMo
 
 ### Payment acceptance
 
-`PaymentsController.submit()` checks ownership, validates the idempotency key and delegates. `PaymentsService.submit()` locks the account, checks the unique key and payload hash, creates the payment and CREATED event, inserts the outbox row and QUEUED event, and sets the payment to QUEUED. HTTP 202 is a durable acceptance, not confirmation of payment success or broker publication. A replay returns the existing payment; a new key represents a new operation even if the invoice reference is the same.
+`PaymentsController.submit()` checks ownership, validates the idempotency key and delegates. `PaymentsService.submit()` checks the unique key and payload hash, verifies the account without an exclusive wallet lock, and inserts with PostgreSQL conflict arbitration via Prisma `createManyAndReturn` with `skipDuplicates`. Only the winning insert creates the CREATED event, outbox row and QUEUED event and sets the payment to QUEUED. A competing insert reads the committed winner in a fresh READ COMMITTED snapshot. HTTP 202 is a durable acceptance, not confirmation of payment success or broker publication. A replay returns the existing payment; a new key represents a new operation even if the invoice reference is the same.
 
 ### Outbox publication
 
