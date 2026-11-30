@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 import { required } from '../config/environment';
 
+/** Coordinates request limits across every API replica; Redis never owns financial state. */
 @Injectable()
 export class RateLimitService implements OnModuleDestroy {
   // Bounded timeouts and no offline queue prevent protected requests from hanging during outages.
@@ -18,7 +19,17 @@ export class RateLimitService implements OnModuleDestroy {
 
   /** Atomic fixed-window counter: increment and establish the 60-second expiry together in Redis. */
   async allow(identity: string, limit: number) {
-    const result = await this.redis.eval(`local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n`, 1, `credit:rate:${identity}`);
+    const result = await this.redis.eval(
+      `
+        local n = redis.call('INCR', KEYS[1])
+        if n == 1 then
+          redis.call('EXPIRE', KEYS[1], 60)
+        end
+        return n
+      `,
+      1,
+      `credit:rate:${identity}`,
+    );
     return Number(result) <= limit;
   }
 

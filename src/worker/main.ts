@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { WorkerModule } from './worker.module';
 import { PaymentWorkerService } from './payment-worker.service';
 
+/** Boot a standalone Nest context without an HTTP listener. */
 async function main() {
   const app = await NestFactory.createApplicationContext(WorkerModule);
   const runner = app.get(PaymentWorkerService);

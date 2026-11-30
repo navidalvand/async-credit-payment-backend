@@ -1,4 +1,11 @@
-import { Controller, Get, Param, Query, ParseUUIDPipe, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Query,
+  ParseUUIDPipe,
+  BadRequestException,
+} from '@nestjs/common';
 import { Access } from '../auth/decorators/access.decorator';
 import { AccountsService } from '../accounts/accounts.service';
 import { ReportsService } from './reports.service';
@@ -11,16 +18,16 @@ export class ReportsController {
 
   @Get('users/:id/usage')
   async usage(
-    @Param('id', new ParseUUIDPipe({ version: '4' }))
-    id: string) {
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
     await this.accounts.get(id);
     return this.reports.usage(id);
   }
   // Limit report windows to avoid unbounded aggregation work.
   @Get('reports')
   aggregate(
-    @Query()
-    q: ReportQueryDto) {
+    @Query() q: ReportQueryDto,
+  ) {
     const from = new Date(q.from), to = new Date(q.to);
     if (!Number.isFinite(+from) || !Number.isFinite(+to) || from >= to || +to - +from > 3660 * 86400000)
       throw new BadRequestException('Invalid report range (maximum 10 years)');

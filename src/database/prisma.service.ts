@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
+/** The database is the source of truth for balances, ledger entries, payment state and the outbox. */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   async onModuleDestroy() {

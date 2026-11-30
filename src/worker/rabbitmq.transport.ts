@@ -1,6 +1,7 @@
 import amqp, { Channel, ConfirmChannel } from 'amqplib';
 import { Job } from '../payments/domain/payment-policy';
 
+// Version queue names so incompatible message contracts can be migrated safely.
 export const QUEUE = 'credit.payments.v1';
 
 export const DLQ = 'credit.payments.invalid.v1';
@@ -19,6 +20,7 @@ export async function topology(channel: Channel) {
   });
 }
 
+/** A bounded TCP connection attempt; reconnection is managed by the worker. */
 export async function connect(url: string) {
   return amqp.connect(url, { timeout: 5000 });
 }
@@ -35,7 +37,17 @@ export async function publish(channel: ConfirmChannel, job: Job, id: string) {
   try {
     await Promise.race([
       new Promise<void>((resolve, reject) => {
-        channel.sendToQueue(QUEUE, Buffer.from(JSON.stringify(job)), { persistent: true, mandatory: true, contentType: 'application/json', messageId: id }, err => err ? reject(err) : resolve());
+        channel.sendToQueue(
+          QUEUE,
+          Buffer.from(JSON.stringify(job)),
+          {
+            persistent: true,
+            mandatory: true,
+            contentType: 'application/json',
+            messageId: id,
+          },
+          (err) => err ? reject(err) : resolve(),
+        );
       }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Publisher confirm timeout')), 2500);

@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 
+/** Compute usage and period totals from immutable ledger entries. */
 @Injectable()
 export class ReportsService {
-  constructor(private readonly db: PrismaService) { }
+  constructor(private readonly db: PrismaService) {}
+
   /** Group committed ledger entries by UTC period over the half-open interval [from, to). */
   aggregate(period: 'day' | 'month' | 'year', from: Date, to: Date) {
     // Return exact sums as strings: aggregation can exceed JavaScript safe integer precision.

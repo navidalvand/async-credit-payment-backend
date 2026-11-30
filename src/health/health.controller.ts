@@ -7,7 +7,8 @@ import { RateLimitService } from '../redis/rate-limit.service';
 @Controller()
 @Access('public')
 export class HealthController {
-  constructor(private readonly db: PrismaService, private readonly rate: RateLimitService) { }
+  constructor(private readonly db: PrismaService, private readonly rate: RateLimitService) {}
+
   @Get('health/live')
   live() {
     return { status: 'ok' };

@@ -7,13 +7,18 @@ import { sha256 } from '../common/utils/hash.util';
 
 // Explicit projection: token hashes must never appear in account responses.
 const publicUser = { id: true, name: true, balance: true, createdAt: true } as const;
+/** Owns account credentials, reads and atomic credit operations. Debits belong to the payment processor. */
 @Injectable()
 export class AccountsService {
-  constructor(private readonly db: PrismaService) { }
+  constructor(private readonly db: PrismaService) {}
+
   /** Issue a random bearer token once; persist only its SHA-256 digest. */
   async create(name: string) {
     const token = randomBytes(32).toString('hex');
-    const user = await this.db.user.create({ data: { name, tokenHash: sha256(token) }, select: publicUser });
+    const user = await this.db.user.create({
+      data: { name, tokenHash: sha256(token) },
+      select: publicUser,
+    });
     return { ...user, token };
   }
 
@@ -31,7 +36,9 @@ export class AccountsService {
       // Lock before checking the key so concurrent top-ups cannot both create a credit.
       if (!await lockUser(tx, userId))
         throw new NotFoundException('User not found');
-      const existing = await tx.transaction.findUnique({ where: { userId_creditKey: { userId, creditKey: key } } });
+      const existing = await tx.transaction.findUnique({
+        where: { userId_creditKey: { userId, creditKey: key } },
+      });
       if (existing) {
         if (existing.amount !== BigInt(amount) || existing.reference !== reference)
           throw new ConflictException('Idempotency key payload mismatch');
@@ -52,11 +59,21 @@ export class AccountsService {
 
   /** Stable ordering for the MVP offset-based administrative listing. */
   list(skip: number, take: number) {
-    return this.db.user.findMany({ skip, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: publicUser });
+    return this.db.user.findMany({
+      skip,
+      take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: publicUser,
+    });
   }
 
   /** List immutable ledger entries in reverse chronological order. */
   transactions(userId: string, skip: number, take: number) {
-    return this.db.transaction.findMany({ where: { userId }, skip, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+    return this.db.transaction.findMany({
+      where: { userId },
+      skip,
+      take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
   }
 }

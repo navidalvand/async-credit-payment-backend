@@ -6,6 +6,7 @@ import { PaymentConsumerService } from './payment-consumer.service';
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
+/** Manage the broker session, delivery concurrency, outbox polling and graceful shutdown. */
 @Injectable()
 export class PaymentWorkerService {
   private readonly logger = new Logger(PaymentWorkerService.name);
@@ -27,7 +28,9 @@ export class PaymentWorkerService {
       let connection: Awaited<ReturnType<typeof connect>> | undefined;
       let consumer: Awaited<ReturnType<Awaited<ReturnType<typeof connect>>['createChannel']>> | undefined;
       let consumerTag: string | undefined;
+      // Track in-flight handlers so shutdown cannot close their broker channel early.
       const active = new Set<Promise<void>>();
+      // The same signal interrupts polling on shutdown, cancellation or broker loss.
       let ended = false;
       let signal!: () => void;
       const end = new Promise<void>(resolve => {
@@ -61,10 +64,11 @@ export class PaymentWorkerService {
           const task = (async () => {
             try {
               // ACK only after the debit or failure/retry record is durable.
-              if (await this.consumer.handle(msg))
+              if (await this.consumer.handle(msg)) {
                 channel.ack(msg);
-              else
+              } else {
                 channel.reject(msg, false);
+              }
             } catch {
               // If failure bookkeeping cannot commit, leave delivery retryable.
               await sleep(1000);

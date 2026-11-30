@@ -3,6 +3,7 @@ import { ConsumeMessage } from 'amqplib';
 import { PaymentProcessorService } from '../payments/payment-processor.service';
 import { isJob, isTechnical } from '../payments/domain/payment-policy';
 
+/** Validate one delivery and delegate its durable financial outcome to the processor. */
 @Injectable()
 export class PaymentConsumerService {
   private readonly logger = new Logger(PaymentConsumerService.name);

@@ -11,10 +11,9 @@ export class AccountsController {
 
   @Get('users/:id/balance')
   balance(
-    @Param('id', new ParseUUIDPipe({ version: '4' }))
-    id: string,
-    @Actor()
-    actor: Identity) {
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Actor() actor: Identity,
+  ) {
     requireOwnership(actor, id);
     return this.accounts.get(id);
   }

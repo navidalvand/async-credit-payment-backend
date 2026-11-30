@@ -1,6 +1,11 @@
 import {
-  CanActivate, ExecutionContext, Injectable, UnauthorizedException,
-  ForbiddenException, ServiceUnavailableException, HttpException,
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+  ForbiddenException,
+  ServiceUnavailableException,
+  HttpException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'node:crypto';
@@ -10,13 +15,23 @@ import { adminToken, rateLimitBudget } from '../../config/environment';
 import { sha256 } from '../../common/utils/hash.util';
 import { AuthRequest } from '../interfaces/authenticated-request.interface';
 
+/** Authenticates requests before controllers run and enforces a shared rate budget. */
 @Injectable()
 export class AuthGuard implements CanActivate {
   private readonly adminHash = Buffer.from(sha256(adminToken()), 'hex');
-  constructor(private readonly reflector: Reflector, private readonly db: PrismaService, private readonly rate: RateLimitService) { }
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly db: PrismaService,
+    private readonly rate: RateLimitService,
+  ) {}
+
   /** Authenticate the bearer token, enforce role access and apply a shared rate budget. */
   async canActivate(ctx: ExecutionContext) {
-    const access = this.reflector.getAllAndOverride<string>('access', [ctx.getHandler(), ctx.getClass()]) ?? 'user';
+    // Method metadata takes priority over controller metadata; absence is protected.
+    const access = this.reflector.getAllAndOverride<string>('access', [
+      ctx.getHandler(),
+      ctx.getClass(),
+    ]) ?? 'user';
     if (access === 'public')
       return true;
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
@@ -28,7 +43,10 @@ export class AuthGuard implements CanActivate {
     if (timingSafeEqual(Buffer.from(hash, 'hex'), this.adminHash))
       req.identity = { role: 'admin' };
     else {
-      const user = await this.db.user.findUnique({ where: { tokenHash: hash }, select: { id: true } });
+      const user = await this.db.user.findUnique({
+        where: { tokenHash: hash },
+        select: { id: true },
+      });
       if (!user)
         throw new UnauthorizedException();
       req.identity = { role: 'user', userId: user.id };

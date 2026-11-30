@@ -7,10 +7,15 @@ import { AppModule } from './app.module';
 
 /** Configure request boundaries and start a stateless HTTP replica. */
 async function main() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   // Limit JSON payloads before validation to bound request memory usage.
   app.useBodyParser('json', { limit: '32kb' });
-  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
+  // Serve the same-origin admin UI without forcing HTTPS in local development.
+  app.use(helmet({
+    contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
+  }));
   app.use((_req: unknown, res: {
     setHeader: (k: string, v: string) => void;
   }, next: () => void) => {
@@ -18,9 +23,16 @@ async function main() {
     next();
   });
   // Prisma returns bigint for balances; serialize as decimal strings without losing precision.
-  app.getHttpAdapter().getInstance().set('json replacer', (_key: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
+  app.getHttpAdapter().getInstance().set(
+    'json replacer',
+    (_key: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value,
+  );
   // Reject unexpected fields rather than silently accepting a different contract.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
 }
