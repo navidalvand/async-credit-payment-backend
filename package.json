@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.json",
-    "start:api": "node dist/api.js",
-    "start:worker": "node dist/worker.js",
+    "start:api": "node dist/main.js",
+    "start:worker": "node dist/worker/main.js",
     "migrate": "prisma migrate deploy",
-    "test": "node --test test/domain.test.cjs",
-    "test:e2e": "node --test test/e2e.test.cjs"
+    "test": "node --test test/domain.test.cjs test/services.test.cjs",
+    "test:e2e": "node --test test/e2e.test.cjs",
+    "test:architecture": "node --test test/architecture.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "10.4.15",

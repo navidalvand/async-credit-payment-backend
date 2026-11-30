@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isJob, isTerminal, retryDelay, shouldSimulateFailure, isTechnical, SimulatedTechnicalError, sha256 } = require('../dist/domain/payment');
+const { isJob, isTerminal, retryDelay, shouldSimulateFailure, isTechnical, SimulatedTechnicalError } = require('../dist/payments/domain/payment-policy');
 // Stable identifiers make probability samples and retry behavior reproducible.
+const { sha256 } = require('../dist/common/utils/hash.util');
 const id = 'c67a9e85-2aad-4e8d-a5af-a781822d64d1';
 
 test('validates job generation and UUID', () => {

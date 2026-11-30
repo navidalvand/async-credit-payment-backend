@@ -66,18 +66,24 @@ All `/v1` routes require a bearer token. Amounts are positive integer minor unit
 
 ```text
 src/
-  api.ts                 HTTP composition root
-  worker.ts              Background composition root
-  application/           Account, payment and reporting workflows
-  domain/                Payment policies and retry classification
-  http/                  Controllers, DTOs and authorization
-  infrastructure/        Configuration, PostgreSQL and Redis
-  worker/                RabbitMQ topology and outbox/consumer loop
-prisma/                  Schema, migrations and reconciliation
-public/                  Same-origin admin UI
-test/                    Unit, integration and recovery checks
-docs/                    Feature walkthrough and engineering decisions
-.github/workflows/       CI verification
+  main.ts                 HTTP bootstrap
+  app.module.ts           HTTP feature-module composition
+  accounts/               Account module, services, controllers and DTOs
+  payments/               Submission, status, worker-only processor, payment policies
+  reports/                Admin reporting module, controller, service and DTO
+  auth/                   Global guard, role/actor decorators and identity
+  health/                 Public health probes
+  admin/                  Static admin UI controller and module
+  database/               Shared Prisma service and row locks
+  redis/                  Distributed rate-limit service
+  config/                 Environment validation
+  common/                 Shared constants, DTOs and utilities
+  worker/                 Worker bootstrap/module, relay, consumer and transport
+prisma/                   Schema, migrations and reconciliation
+public/                   Same-origin admin UI
+test/                    Architecture, unit, integration and recovery checks
+docs/                    Engineering documentation
+.github/workflows/        CI verification
 ```
 
 ## Test and scale
@@ -89,12 +95,15 @@ SIMULATE_FAILURES=true docker compose up -d --build --scale api=2 --scale worker
 SIMULATE_FAILURES=true docker compose --profile test run --rm test
 ```
 
+The API starts at `dist/main.js`; the independent worker starts at `dist/worker/main.js`. `npm run test:architecture` verifies the module graph and HTTP route contract from source. `npm test` runs compiled domain and mocked-service tests. The Docker build executes the architecture checks, and CI runs the unit and live integration suites.
+
 The [implementation guide](IMPLEMENTATION_COMPLETE.md#5-automated-tests-and-verification) includes worker recovery and reconciliation commands. Never run destructive cleanup against production volumes.
 
 ## Documentation
 
 - [Engineering guide](docs/ENGINEERING.md): reading order, feature walkthrough, invariants, failure matrix and maintenance rules.
 - [Implementation and operations guide](IMPLEMENTATION_COMPLETE.md): full API contract, example requests, deployment, security, testing and scaling.
+- [Quality review](docs/QUALITY.md): architecture evaluation, residual risks and acceptance gates.
 - [Verification results](VERIFICATION.txt): actual checks performed and what remains unverified.
 - [GitHub Actions](https://github.com/navidalvand/async-credit-payment-backend/actions): CI runs, if available.
 

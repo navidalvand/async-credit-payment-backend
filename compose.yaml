@@ -61,7 +61,7 @@ services:
   # No host port or container_name: multiple API replicas can share the gateway.
   api:
     <<: *app
-    command: [node, dist/api.js]
+    command: [node, dist/main.js]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -74,7 +74,7 @@ services:
   # Each replica both relays the outbox and consumes RabbitMQ deliveries.
   worker:
     <<: *app
-    command: [node, dist/worker.js]
+    command: [node, dist/worker/main.js]
     depends_on:
       migrate: {condition: service_completed_successfully}
       rabbitmq: {condition: service_healthy}

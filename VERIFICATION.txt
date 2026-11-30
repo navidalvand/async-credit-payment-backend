@@ -1,66 +1,31 @@
-Transpiled 14 TypeScript files (syntax/transpile only, not type checking)
-TAP version 13
-# Subtest: validates job generation and UUID
-ok 1 - validates job generation and UUID
-  ---
-  duration_ms: 1.870025
-  type: 'test'
-  ...
-# Subtest: bounded exponential retry delays
-ok 2 - bounded exponential retry delays
-  ---
-  duration_ms: 0.92372
-  type: 'test'
-  ...
-# Subtest: simulation is opt-in and forced failure is deterministic
-ok 3 - simulation is opt-in and forced failure is deterministic
-  ---
-  duration_ms: 0.587464
-  type: 'test'
-  ...
-# Subtest: larger amount produces nondecreasing probability over the same sample population
-ok 4 - larger amount produces nondecreasing probability over the same sample population
-  ---
-  duration_ms: 6.628843
-  type: 'test'
-  ...
-# Subtest: only known technical errors are retryable
-ok 5 - only known technical errors are retryable
-  ---
-  duration_ms: 0.195434
-  type: 'test'
-  ...
-# Subtest: terminal status and hash invariants
-ok 6 - terminal status and hash invariants
-  ---
-  duration_ms: 0.131779
-  type: 'test'
-  ...
-1..6
-# tests 6
-# suites 0
-# pass 6
-# fail 0
-# cancelled 0
-# skipped 0
-# todo 0
-# duration_ms 71.909221
-All 3 JavaScript syntax checks passed
+MODULAR REFACTOR VERIFICATION
+Baseline: 9c952a5860853d5eeea76dfe8cb704fdae1ef5b6
 
-Readability and documentation revision (2026-11-30)
-----------------------------------------------------
-Baseline: GitHub main commit 409b8ca03176c306aa19c80173df1a9b6de874ad.
-Parsed structure equivalence: PASS, all 18 TypeScript/JavaScript files.
-Comments, trivia, optional parentheses and numeric separators were ignored;
-raw template strings were preserved exactly. This is a structural check,
-not a proof of runtime behavior.
-TypeScript transpilation: PASS, all 14 source files (no dependency type-check).
-Node.js syntax checks: PASS, all 4 browser/test JavaScript files.
-Domain unit suite: PASS, 6/6 tests, rerun against the revised source.
-JSON/YAML configuration values: unchanged.
-Prisma schema, reconciliation SQL, NGINX and Docker directives: unchanged
-apart from whitespace and comments.
-Initial SQL migration: byte-for-byte unchanged (checksum preserved).
-Admin HTML: element/attribute/text and CSS declaration comparison passed.
-Full dependency installation, Prisma validation, semantic type checking,
-Docker-backed end-to-end testing and load testing: NOT executed here.
+PASS  5/5 source architecture tests (TypeScript AST):
+      Relative imports resolve; source parses; module imports are acyclic;
+      constructor dependencies are visible; API/worker roots are isolated;
+      global auth guard and singleton provider declarations are present;
+      all 14 HTTP routes preserve paths, roles, status codes and idempotency headers;
+      Docker, Compose and npm scripts reference the same two entry points.
+PASS  35 existing method bodies matched baseline after explicit helper renames
+      and worker delegation changes (token comparison, ignoring whitespace/comments).
+PASS  47/47 TypeScript source files transpiled without diagnostics.
+      This is syntax/transpilation only, not full semantic type checking.
+PASS  6/6 domain tests using actual compiled pure policy code.
+PASS  6/6 payment service tests with an in-memory transaction double and temporary
+      stand-ins for unavailable Nest/Prisma/reflect-metadata imports. These stand-ins
+      are not committed; the CI suite uses actual dependencies and the same transaction double.
+      Scenarios: durable submission, replay/conflict, debit and stale deliveries,
+      insufficient funds, simulated rollback and retry, retry exhaustion.
+PASS  6/6 JavaScript syntax checks (five test files and admin UI script).
+PASS  Entire prisma/ directory is byte-for-byte identical to baseline.
+PASS  Existing E2E and worker recovery tests unchanged.
+
+NOT RUN: full npm install, semantic TypeScript build with real dependencies,
+Prisma validation/migration, actual Nest DI startup, Docker Compose validation,
+live integration/concurrency/recovery tests, security/dependency audit and load tests.
+Reason: Docker executable unavailable and npm registry DNS lookup fails (EAI_AGAIN).
+GitHub Actions is configured to run architecture checks at image build time,
+then real-dependency unit, integration and recovery tests across scaled replicas.
+Do not treat these local checks as evidence of actual database locking or production HA.
+PASS  All relative documentation link targets exist.

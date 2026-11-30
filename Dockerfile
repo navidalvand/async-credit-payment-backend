@@ -7,8 +7,10 @@ COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
 COPY prisma ./prisma
 COPY tsconfig.json ./
+COPY compose.yaml Dockerfile ./
 COPY src ./src
-RUN npm run build
+COPY test/architecture.test.cjs ./test/architecture.test.cjs
+RUN npm run test:architecture && npm run build
 
 # Ship compiled code, runtime dependencies, migrations, UI and test scripts.
 FROM node:22-bookworm-slim AS runtime
@@ -24,4 +26,4 @@ COPY --chown=node:node test ./test
 # Drop root privileges before starting either the API or worker.
 USER node
 EXPOSE 3000
-CMD ["node","dist/api.js"]
+CMD ["node","dist/main.js"]

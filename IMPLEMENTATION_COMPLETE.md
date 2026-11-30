@@ -1,8 +1,11 @@
 # Credit Payments | implementation and operations guide
 
-**Version:** 1.0 MVP reference implementation  
-**Assignment:** Asynchronous User Credit Payment Backend (task-backend tops.pdf, pages 1–3)  
-**Stack:** NestJS 10, TypeScript, PostgreSQL 16, Prisma 6, RabbitMQ 4.1, Redis 7.4, NGINX, Docker Compose.  
+**Version:** 1.0 MVP reference implementation
+
+**Assignment:** Asynchronous User Credit Payment Backend (task-backend tops.pdf, pages 1–3)
+
+**Stack:** NestJS 10, TypeScript, PostgreSQL 16, Prisma 6, RabbitMQ 4.1, Redis 7.4, NGINX, Docker Compose.
+
 **Verification status:** Domain unit tests and syntax checks passed locally. Full build, Prisma validation, container startup, and integration tests are **not executed** in the authoring environment (npm DNS unavailable; Docker and backing services unavailable). CI is provided as the acceptance gate. Do not claim production certification until it passes.
 
 ## 1. Scope and acceptance mapping
@@ -11,7 +14,7 @@
 |---|---|
 | Per-user credit balances and recharge | Admin account creation and idempotent credits; `users`, `transactions` |
 | Asynchronous payment request API | `POST /v1/payments` returns HTTP 202 after a committed outbox entry |
-| Atomic debit, insufficient balance, simulation | `Payments.process`, conditional UPDATE and transaction, opt-in deterministic simulation |
+| Atomic debit, insufficient balance, simulation | `PaymentProcessorService.process`, conditional UPDATE and transaction, opt-in deterministic simulation |
 | Payment state management | PENDING, QUEUED, PROCESSING, SUCCEEDED, FAILED; cancellation intentionally omitted (optional) |
 | Debit transaction history | Unique payment-to-ledger relation; positive integer amount and DEBIT/CREDIT type |
 | Significant event history | CREATED, QUEUED, PROCESSING_STARTED, SUCCEEDED, FAILED, ATTEMPT_ERROR, RETRY_TRIGGERED |
@@ -21,7 +24,7 @@
 
 ## 2. Architecture and design decisions
 
-A modular monolith with two independently deployed processes is sufficient for the assignment. `api.ts` hosts HTTP controllers and application services; `worker.ts` runs both the outbox relay and competing consumer. Both use the same database schema. The domain layer is framework-independent and contains payment policy, validation of internal jobs, retry classification and deterministic failure simulation. Application services orchestrate transactions; infrastructure contains Prisma, Redis and broker connections. HTTP controllers handle authorization and validation, not payment mutation logic. This is pragmatic Clean Architecture: application services use Prisma's unit-of-work API directly rather than pretending that a generic repository can hide financial transaction semantics. To make the application layer completely framework/ORM independent in a larger project, extract transaction-aware ports and adapter implementations; do not introduce separate transactions for each repository call.
+A modular monolith with two independently deployed processes is sufficient for the assignment. `src/main.ts` bootstraps `AppModule`, which imports feature modules; `src/worker/main.ts` bootstraps `WorkerModule`, which imports the worker-only `PaymentProcessingModule` and runs the outbox relay and competing consumer. Both use the same database schema. The domain layer is framework-independent and contains payment policy, validation of internal jobs, retry classification and deterministic failure simulation. Application services orchestrate transactions; infrastructure contains Prisma, Redis and broker connections. HTTP controllers handle authorization and validation, not payment mutation logic. This is pragmatic Clean Architecture: application services use Prisma's unit-of-work API directly rather than pretending that a generic repository can hide financial transaction semantics. To make the application layer completely framework/ORM independent in a larger project, extract transaction-aware ports and adapter implementations; do not introduce separate transactions for each repository call.
 
 Patterns: Dependency Injection (Nest), Unit of Work (interactive Prisma transaction), Transactional Outbox, Competing Consumers, Idempotent Consumer, Strategy-like failure policy (pure function), append-only ledger and explicit state transitions. SRP is enforced by component boundaries. The design prioritizes understandable invariants over class proliferation.
 
@@ -209,6 +212,7 @@ The repository files are the authoritative implementation. The former inline sou
 - [`Dockerfile`](Dockerfile)
 - [`compose.yaml`](compose.yaml)
 - [`docs/ENGINEERING.md`](docs/ENGINEERING.md)
+- [`docs/QUALITY.md`](docs/QUALITY.md)
 - [`nginx.conf`](nginx.conf)
 - [`package.json`](package.json)
 - [`prisma/migrations/20261130000000_init/migration.sql`](prisma/migrations/20261130000000_init/migration.sql)
@@ -217,20 +221,55 @@ The repository files are the authoritative implementation. The former inline sou
 - [`prisma/schema.prisma`](prisma/schema.prisma)
 - [`public/admin.html`](public/admin.html)
 - [`public/admin.js`](public/admin.js)
-- [`src/api.ts`](src/api.ts)
-- [`src/application/accounts.ts`](src/application/accounts.ts)
-- [`src/application/payments.ts`](src/application/payments.ts)
-- [`src/application/reports.ts`](src/application/reports.ts)
-- [`src/domain/payment.ts`](src/domain/payment.ts)
-- [`src/http/auth.ts`](src/http/auth.ts)
-- [`src/http/controllers.ts`](src/http/controllers.ts)
-- [`src/http/dto.ts`](src/http/dto.ts)
-- [`src/infrastructure/config.ts`](src/infrastructure/config.ts)
-- [`src/infrastructure/database.ts`](src/infrastructure/database.ts)
-- [`src/infrastructure/redis.ts`](src/infrastructure/redis.ts)
-- [`src/worker.ts`](src/worker.ts)
-- [`src/worker/broker.ts`](src/worker/broker.ts)
-- [`src/worker/runner.ts`](src/worker/runner.ts)
+- [`src/accounts/accounts.controller.ts`](src/accounts/accounts.controller.ts)
+- [`src/accounts/accounts.module.ts`](src/accounts/accounts.module.ts)
+- [`src/accounts/accounts.service.ts`](src/accounts/accounts.service.ts)
+- [`src/accounts/admin-accounts.controller.ts`](src/accounts/admin-accounts.controller.ts)
+- [`src/accounts/dto/create-account.dto.ts`](src/accounts/dto/create-account.dto.ts)
+- [`src/accounts/dto/credit-account.dto.ts`](src/accounts/dto/credit-account.dto.ts)
+- [`src/admin/admin-ui.controller.ts`](src/admin/admin-ui.controller.ts)
+- [`src/admin/admin-ui.module.ts`](src/admin/admin-ui.module.ts)
+- [`src/app.module.ts`](src/app.module.ts)
+- [`src/auth/auth.module.ts`](src/auth/auth.module.ts)
+- [`src/auth/decorators/access.decorator.ts`](src/auth/decorators/access.decorator.ts)
+- [`src/auth/decorators/actor.decorator.ts`](src/auth/decorators/actor.decorator.ts)
+- [`src/auth/guards/auth.guard.ts`](src/auth/guards/auth.guard.ts)
+- [`src/auth/interfaces/authenticated-request.interface.ts`](src/auth/interfaces/authenticated-request.interface.ts)
+- [`src/auth/utils/ownership.util.ts`](src/auth/utils/ownership.util.ts)
+- [`src/common/constants/money.constants.ts`](src/common/constants/money.constants.ts)
+- [`src/common/dto/pagination.dto.ts`](src/common/dto/pagination.dto.ts)
+- [`src/common/utils/hash.util.ts`](src/common/utils/hash.util.ts)
+- [`src/common/utils/idempotency-key.util.ts`](src/common/utils/idempotency-key.util.ts)
+- [`src/config/environment.ts`](src/config/environment.ts)
+- [`src/database/database.module.ts`](src/database/database.module.ts)
+- [`src/database/prisma.service.ts`](src/database/prisma.service.ts)
+- [`src/database/row-locks.ts`](src/database/row-locks.ts)
+- [`src/health/health.controller.ts`](src/health/health.controller.ts)
+- [`src/health/health.module.ts`](src/health/health.module.ts)
+- [`src/main.ts`](src/main.ts)
+- [`src/payments/domain/payment-policy.ts`](src/payments/domain/payment-policy.ts)
+- [`src/payments/dto/create-payment.dto.ts`](src/payments/dto/create-payment.dto.ts)
+- [`src/payments/interfaces/payment-submission.interface.ts`](src/payments/interfaces/payment-submission.interface.ts)
+- [`src/payments/payment-persistence.ts`](src/payments/payment-persistence.ts)
+- [`src/payments/payment-processing.module.ts`](src/payments/payment-processing.module.ts)
+- [`src/payments/payment-processor.service.ts`](src/payments/payment-processor.service.ts)
+- [`src/payments/payments.controller.ts`](src/payments/payments.controller.ts)
+- [`src/payments/payments.module.ts`](src/payments/payments.module.ts)
+- [`src/payments/payments.service.ts`](src/payments/payments.service.ts)
+- [`src/redis/rate-limit.service.ts`](src/redis/rate-limit.service.ts)
+- [`src/redis/redis.module.ts`](src/redis/redis.module.ts)
+- [`src/reports/dto/report-query.dto.ts`](src/reports/dto/report-query.dto.ts)
+- [`src/reports/reports.controller.ts`](src/reports/reports.controller.ts)
+- [`src/reports/reports.module.ts`](src/reports/reports.module.ts)
+- [`src/reports/reports.service.ts`](src/reports/reports.service.ts)
+- [`src/worker/main.ts`](src/worker/main.ts)
+- [`src/worker/outbox-relay.service.ts`](src/worker/outbox-relay.service.ts)
+- [`src/worker/payment-consumer.service.ts`](src/worker/payment-consumer.service.ts)
+- [`src/worker/payment-worker.service.ts`](src/worker/payment-worker.service.ts)
+- [`src/worker/rabbitmq.transport.ts`](src/worker/rabbitmq.transport.ts)
+- [`src/worker/worker.module.ts`](src/worker/worker.module.ts)
+- [`test/architecture.test.cjs`](test/architecture.test.cjs)
+- [`test/services.test.cjs`](test/services.test.cjs)
 - [`test/domain.test.cjs`](test/domain.test.cjs)
 - [`test/e2e.test.cjs`](test/e2e.test.cjs)
 - [`test/recovery.cjs`](test/recovery.cjs)
