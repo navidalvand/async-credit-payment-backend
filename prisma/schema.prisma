@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum PaymentStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+enum TransactionType {
+  CREDIT
+  DEBIT
+}
+model User {
+  id           String @id @default(uuid()) @db.Uuid
+  name         String
+  tokenHash    String @unique @map("token_hash")
+  balance      BigInt @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  payments     PaymentRequest[]
+  transactions Transaction[]
+  @@map("users")
+}
+model PaymentRequest {
+  id             String @id @default(uuid()) @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+  user           User @relation(fields: [userId], references: [id])
+  amount         BigInt
+  reference      String
+  description    String
+  idempotencyKey String @map("idempotency_key")
+  requestHash    String @map("request_hash")
+  status         PaymentStatus @default(PENDING)
+  attempt        Int @default(1)
+  failureReason  String? @map("failure_reason")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  events         PaymentEvent[]
+  transaction    Transaction?
+  outbox         Outbox[]
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt, id])
+  @@index([status, updatedAt])
+  @@map("payment_requests")
+}
+model Transaction {
+  id           String @id @default(uuid()) @db.Uuid
+  userId       String @map("user_id") @db.Uuid
+  user         User @relation(fields: [userId], references: [id])
+  paymentId    String? @unique @map("payment_id") @db.Uuid
+  payment      PaymentRequest? @relation(fields: [paymentId], references: [id])
+  creditKey    String? @map("credit_key")
+  amount       BigInt
+  type         TransactionType
+  reference    String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@unique([userId, creditKey])
+  @@index([userId, createdAt, id])
+  @@index([createdAt, type])
+  @@map("transactions")
+}
+model PaymentEvent {
+  id        BigInt @id @default(autoincrement())
+  paymentId String @map("payment_id") @db.Uuid
+  payment   PaymentRequest @relation(fields: [paymentId], references: [id])
+  type      String
+  attempt   Int
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@index([paymentId, id])
+  @@map("payment_events")
+}
+model Outbox {
+  id          String @id @default(uuid()) @db.Uuid
+  paymentId   String @map("payment_id") @db.Uuid
+  payment     PaymentRequest @relation(fields: [paymentId], references: [id])
+  attempt     Int
+  availableAt DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  @@unique([paymentId, attempt])
+  @@index([publishedAt, availableAt])
+  @@map("outbox")
+}

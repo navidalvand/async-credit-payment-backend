@@ -1,0 +1,27 @@
+name: Integration verification
+on: [push, pull_request]
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password
+      RABBITMQ_PASSWORD: ci-rabbit-password
+      REDIS_PASSWORD: ci-redis-password
+      ADMIN_TOKEN: ci-only-admin-token-0123456789-abcdefgh
+      SIMULATE_FAILURES: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
+      - run: docker compose --profile test run --rm test
+      - name: Durable outbox recovery
+        run: |
+          docker compose stop worker
+          docker compose --profile test run --rm --no-deps test node test/recovery.cjs submit
+          docker compose start worker
+          docker compose --profile test run --rm --no-deps test node test/recovery.cjs verify
+      - if: always()
+        run: docker compose logs --no-color --tail=100
+      - if: always()
+        run: docker compose down -v
