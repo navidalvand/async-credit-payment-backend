@@ -76,3 +76,12 @@ Do not represent configured concurrency or coverage thresholds as observed produ
   Compose API containers and passes their addresses to the test.
 - Readability revision reviewed all 47 TS files and 13 JS test/support scripts.
   JavaScript edits syntax-checked; the final revision requires fresh CI.
+
+2026-11-30 — observed CI run 46439965612 (commit 53dfe3f)
+- Architecture 5/5, unit 24/24, live integration 5/5, Chromium and all dependency recovery tests passed.
+- Backend lines and statements 98.59%, branches 98.15%, functions 97.91%: passed.
+- Pressure job passed the full 22,000-request suite.
+- Distributed rate limit failed: E2E invocation omitted --no-deps, and Compose logs prove
+  the dependency reconciliation removed API replica 2 and worker replicas 1 and 2.
+- Corrective changes preserve test-only scale and assert the live topology explicitly.
+  The corrected commit requires its own CI result.

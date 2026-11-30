@@ -2,9 +2,13 @@
 # Only apply on disposable, private infrastructure with synthetic accounts.
 services:
   api:
+    # Keep test topology stable even if a command reconciles dependencies.
+    scale: 2
     environment:
       RATE_LIMIT_USER: '1000000'
       RATE_LIMIT_ADMIN: '1000000'
+  worker:
+    scale: 3
   gateway:
     volumes:
       - './test/nginx-load.conf:/etc/nginx/nginx.conf:ro'

@@ -69,3 +69,7 @@ Artifacts: .test-results/coverage (HTML/LCOV/JSON), .test-results/load-report.js
 - Same-key payment and recharge storms: no unexpected HTTP responses or duplicate ledger effects.
 
 These are results from one CI environment and one specific commit. They do not establish sustained production throughput or multi-host HA. The subsequent readability and replica-discovery revision needs its own successful run.
+
+### Replica topology regression (run 46439965612)
+
+The run passed pressure, coverage, browser, unit, integration and recovery gates. The cross-replica rate-limit test correctly failed because `docker compose run` without `--no-deps` reconciled the initial two APIs and three workers down to one of each. Test overlays now declare their scale, all one-off tests use `--no-deps`, and `test/assert-replicas.sh` asserts the running replica count before and after the integration and pressure suites and before distributed throttling. No acceptance threshold was reduced.

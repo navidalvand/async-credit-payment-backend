@@ -30,7 +30,10 @@ jobs:
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e NODE_V8_COVERAGE=/test-results/raw/unit test npm test
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:coverage:core
       - name: Real HTTP, database and broker acceptance
-        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm -e NODE_V8_COVERAGE=/test-results/raw/e2e test npm run test:e2e
+        run: |
+          bash test/assert-replicas.sh compose.test.yaml
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e NODE_V8_COVERAGE=/test-results/raw/e2e test npm run test:e2e
+          bash test/assert-replicas.sh compose.test.yaml
       - name: Install Chromium browser test dependencies
         run: |
           npm install --ignore-scripts --no-audit --no-fund
@@ -72,6 +75,8 @@ jobs:
       - name: Verify unchanged production throttling
         if: always() && steps.start.outcome == 'success'
         run: |
+          # Verify the original topology still exists after the outage scenarios.
+          bash test/assert-replicas.sh compose.test.yaml
           # Inspect every running API container; Docker DNS need not expose every replica.
           replicas=$(docker compose -f compose.yaml -f compose.test.yaml ps -q api | xargs -r docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
           docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e API_REPLICA_HOSTS="$replicas" test npm run test:faults -- throttle
@@ -114,7 +119,10 @@ jobs:
       - name: Build and start isolated capacity stack
         run: docker compose -f compose.yaml -f compose.load.yaml up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
       - name: 22,000+ HTTP requests and financial invariant checks
-        run: docker compose -f compose.yaml -f compose.load.yaml --profile test run --rm --no-deps test npm run test:load
+        run: |
+          bash test/assert-replicas.sh compose.load.yaml
+          docker compose -f compose.yaml -f compose.load.yaml --profile test run --rm --no-deps test npm run test:load
+          bash test/assert-replicas.sh compose.load.yaml
       - if: always()
         name: Collect logs
         run: |

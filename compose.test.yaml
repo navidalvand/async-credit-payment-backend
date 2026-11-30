@@ -2,9 +2,12 @@
 # HOSTNAME separates raw V8 snapshots by replica, avoiding overwritten evidence.
 services:
   api:
+    # Keep test topology stable even if a command reconciles dependencies.
+    scale: 2
     command: [sh, -c, 'export NODE_V8_COVERAGE=/test-results/raw/api-$$HOSTNAME; exec node --require ./test/coverage-preload.cjs dist/main.js']
     volumes: ['./.test-results:/test-results']
   worker:
+    scale: 3
     command: [sh, -c, 'export NODE_V8_COVERAGE=/test-results/raw/worker-$$HOSTNAME; exec node --require ./test/coverage-preload.cjs dist/worker/main.js']
     volumes: ['./.test-results:/test-results']
   test:
