@@ -110,3 +110,7 @@ The [implementation guide](IMPLEMENTATION_COMPLETE.md#5-automated-tests-and-veri
 ## Current limitations
 
 This is a production-oriented MVP, not a certified payment processor. Local source checks and unit tests are recorded in the verification report; full dependency installation, type checking against installed dependencies, live integration tests and load tests require a networked Docker environment. The Compose deployment scales API/worker processes but still has single PostgreSQL, RabbitMQ, Redis and ingress instances. Generate and commit a lockfile, audit dependencies, run CI and harden identity, TLS, backups and infrastructure before production use.
+
+## Verification and pressure testing
+
+See [strict acceptance strategy and quality gates](docs/TESTING.md). The Quality gates workflow runs unit, real integration, failure recovery, full backend coverage and isolated pressure tests against every HTTP route. Test execution results must come from the workflow artifacts; configured thresholds are not measured performance.

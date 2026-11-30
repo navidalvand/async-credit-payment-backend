@@ -13,3 +13,13 @@ export function adminToken(): string {
     throw new Error('Set a random ADMIN_TOKEN (32+ characters)');
   return token;
 }
+
+/** Default production limits remain unchanged; an isolated capacity environment can raise them. */
+export function rateLimitBudget(role: 'admin' | 'user'): number {
+  const name = role === 'admin' ? 'RATE_LIMIT_ADMIN' : 'RATE_LIMIT_USER';
+  const value = Number(process.env[name] ?? (role === 'admin' ? 1000 : 600));
+  if (!Number.isInteger(value) || value < 1 || value > 1_000_000) {
+    throw new Error('Invalid ' + name);
+  }
+  return value;
+}

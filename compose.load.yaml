@@ -1,0 +1,19 @@
+# Capacity-test overlay. The normal deployment retains its defensive limits.
+# Only apply on disposable, private infrastructure with synthetic accounts.
+services:
+  api:
+    environment:
+      RATE_LIMIT_USER: '1000000'
+      RATE_LIMIT_ADMIN: '1000000'
+  gateway:
+    volumes:
+      - './test/nginx-load.conf:/etc/nginx/nginx.conf:ro'
+  test:
+    environment:
+      LOAD_TEST_CONFIRM: isolated-test-stack
+      LOAD_CONCURRENCY: '2000'
+      LOAD_PER_ROUTE: '1000'
+      LOAD_P95_MS: '5000'
+      LOAD_P99_MS: '10000'
+      LOAD_DRAIN_MS: '180000'
+    volumes: ['./.test-results:/test-results']

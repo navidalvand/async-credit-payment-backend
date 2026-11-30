@@ -1,30 +1,72 @@
-name: Integration verification
-on: [push, pull_request]
+name: Quality gates
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
-  integration:
+  quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Disposable credentials for an isolated CI stack, never production secrets.
+    timeout-minutes: 50
     env:
       POSTGRES_PASSWORD: ci-postgres-password
       RABBITMQ_PASSWORD: ci-rabbit-password
       REDIS_PASSWORD: ci-redis-password
       ADMIN_TOKEN: ci-only-admin-token-0123456789-abcdefgh
       SIMULATE_FAILURES: 'true'
+      COMPOSE_PROJECT_NAME: credit-quality
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet
-      # Use multiple API and worker replicas to exercise cross-process contention.
-      - run: docker compose up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
-      - run: docker compose --profile test run --rm test
-      # Stop workers before submission; restart to verify recovery from persistent intent.
-      - name: Durable outbox recovery
+      - name: Prepare disposable evidence directory
         run: |
-          docker compose stop worker
-          docker compose --profile test run --rm --no-deps test node test/recovery.cjs submit
-          docker compose start worker
-          docker compose --profile test run --rm --no-deps test node test/recovery.cjs verify
+          mkdir -p .test-results/raw
+          chmod 777 .test-results .test-results/raw
+          docker compose -f compose.yaml -f compose.test.yaml config --quiet
+          docker compose -f compose.yaml -f compose.load.yaml config --quiet
+      - name: Build, migrate and start instrumented replicas
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
+      - name: Domain and service tests with strict core coverage
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e NODE_V8_COVERAGE=/test-results/raw/unit test npm run test:coverage:core
+      - name: Real HTTP, database and broker acceptance
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm -e NODE_V8_COVERAGE=/test-results/raw/e2e test npm run test:e2e
+      - name: Worker downtime recovery
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml stop worker
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=worker test node test/recovery.cjs submit
+          docker compose -f compose.yaml -f compose.test.yaml start worker
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=worker test node test/recovery.cjs verify
+      - name: RabbitMQ downtime recovery
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml stop rabbitmq
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=broker test node test/recovery.cjs submit
+          docker compose -f compose.yaml -f compose.test.yaml start rabbitmq
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps -e RECOVERY_TAG=broker test node test/recovery.cjs verify
+      - name: Redis failure and recovery
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml stop redis
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- redis-down
+          docker compose -f compose.yaml -f compose.test.yaml start redis
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- ready
+      - name: Verify unchanged production throttling
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:faults -- throttle
+      - name: Full backend coverage report and 80% gate
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml stop api worker
+          docker compose -f compose.yaml -f compose.test.yaml --profile test run --rm --no-deps test npm run test:coverage:report
+      - name: Start isolated high-capacity configuration
+        run: |
+          docker compose -f compose.yaml -f compose.load.yaml up -d --no-deps --force-recreate --scale api=2 --scale worker=3 api worker
+          docker compose -f compose.yaml -f compose.load.yaml up -d --no-deps --force-recreate gateway
+      - name: 22,000+ HTTP requests and financial invariant checks
+        run: docker compose -f compose.yaml -f compose.load.yaml --profile test run --rm --no-deps test npm run test:load
       - if: always()
-        run: docker compose logs --no-color --tail=100
+        name: Collect logs
+        run: |
+          docker compose logs --no-color --tail=300 > .test-results/compose.log 2>&1 || true
       - if: always()
-        run: docker compose down -v
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-evidence
+          path: .test-results/
+          include-hidden-files: true
+      - if: always()
+        run: docker compose down -v --remove-orphans

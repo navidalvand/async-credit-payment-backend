@@ -6,7 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { RateLimitService } from '../../redis/rate-limit.service';
-import { adminToken } from '../../config/environment';
+import { adminToken, rateLimitBudget } from '../../config/environment';
 import { sha256 } from '../../common/utils/hash.util';
 import { AuthRequest } from '../interfaces/authenticated-request.interface';
 
@@ -38,7 +38,7 @@ export class AuthGuard implements CanActivate {
     // Fail closed on Redis outages instead of silently bypassing the distributed limit.
     let allowed: boolean;
     try {
-      allowed = await this.rate.allow(req.identity.userId ?? 'admin', req.identity.role === 'admin' ? 1000 : 600);
+      allowed = await this.rate.allow(req.identity.userId ?? 'admin', rateLimitBudget(req.identity.role));
     } catch {
       throw new ServiceUnavailableException('Rate limiter unavailable');
     }
