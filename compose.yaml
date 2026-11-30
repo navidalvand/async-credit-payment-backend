@@ -1,3 +1,4 @@
+# Shared image and configuration for independently scalable API and worker processes.
 x-app: &app
   build: .
   image: credit-payments:local
@@ -48,12 +49,16 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  # Run migrations before any replica starts; never migrate concurrently in each API.
   migrate:
     <<: *app
     restart: 'no'
     command: [npm, run, migrate]
     depends_on:
       postgres: {condition: service_healthy}
+
+  # No host port or container_name: multiple API replicas can share the gateway.
   api:
     <<: *app
     command: [node, dist/api.js]
@@ -65,12 +70,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Each replica both relays the outbox and consumes RabbitMQ deliveries.
   worker:
     <<: *app
     command: [node, dist/worker.js]
     depends_on:
       migrate: {condition: service_completed_successfully}
       rabbitmq: {condition: service_healthy}
+
+  # The only host-published service; databases and brokers stay on the Compose network.
   gateway:
     image: nginx:1.28-alpine
     restart: unless-stopped
@@ -78,6 +87,8 @@ services:
     volumes: ['./nginx.conf:/etc/nginx/conf.d/default.conf:ro']
     depends_on:
       api: {condition: service_healthy}
+
+  # The optional test profile targets the real backing services.
   test:
     <<: *app
     profiles: [test]
@@ -89,6 +100,8 @@ services:
     depends_on:
       gateway: {condition: service_started}
       worker: {condition: service_started}
+
+# Durable database and broker state survive ordinary container restarts.
 volumes:
   pgdata:
   rabbitdata:

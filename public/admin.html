@@ -1,9 +1,122 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Credit Payments | Admin</title>
-<style>body{font:16px system-ui;max-width:1000px;margin:40px auto;padding:0 20px;background:#f5f7fa;color:#17233a}section{background:white;border:1px solid #d5dce7;border-radius:10px;padding:20px;margin:16px 0}input,select,button{font:inherit;padding:9px;margin:4px;max-width:95%}button{background:#193a65;color:white;border:0;border-radius:5px;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f6;padding:12px}label{display:inline-block}small{color:#41536a}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd}h1{margin-bottom:4px}</style></head>
-<body><h1>Credit Payments / Admin</h1><small>Amounts are integer minor units. Reports use UTC. Credentials stay in this page's memory.</small>
-<section><h2>Session</h2><label>Admin token <input id="token" type="password" autocomplete="off"></label><button id="connect">Load users</button><button id="logout">Clear session</button><p id="status" role="status"></p></section>
-<section><h2>Accounts</h2><label>Name <input id="name" maxlength="100"></label><button id="create">Create account</button><pre id="created"></pre><div id="users"></div><button id="prev">Previous</button><button id="next">Next</button></section>
-<section><h2>User details and usage</h2><label>User ID <input id="user"></label><button id="details">Load details</button><pre id="detailOutput"></pre><label>Credit amount <input id="amount" type="number" min="1" max="1000000000000"></label><label>Reference <input id="reference"></label><label>Idempotency key <input id="key"></label><button id="credit">Credit account</button><pre id="creditOutput"></pre><div id="transactions"></div><button id="txPrev">Previous transactions</button><button id="txNext">Next transactions</button></section>
-<section><h2>Aggregate report</h2><label>From (UTC) <input id="from" type="date"></label><label>To (exclusive) <input id="to" type="date"></label><select id="period"><option value="day">Daily</option><option value="month">Monthly</option><option value="year">Yearly</option></select><button id="report">Run report</button><div id="reportOutput"></div></section>
-<script src="/admin.js" defer></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Credit Payments | Admin</title>
+    <style>
+      body {
+        font: 16px system-ui;
+        max-width: 1000px;
+        margin: 40px auto;
+        padding: 0 20px;
+        background: #f5f7fa;
+        color: #17233a;
+      }
+
+      section {
+        background: white;
+        border: 1px solid #d5dce7;
+        border-radius: 10px;
+        padding: 20px;
+        margin: 16px 0;
+      }
+
+      input, select, button {
+        font: inherit;
+        padding: 9px;
+        margin: 4px;
+        max-width: 95%;
+      }
+
+      button {
+        background: #193a65;
+        color: white;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #eef2f6;
+        padding: 12px;
+      }
+
+      label {
+        display: inline-block;
+      }
+
+      small {
+        color: #41536a;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      td, th {
+        text-align: left;
+        padding: 8px;
+        border-bottom: 1px solid #ddd;
+      }
+
+      h1 {
+        margin-bottom: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Credit Payments / Admin</h1>
+    <small>Amounts are integer minor units. Reports use UTC. Credentials stay in this page's memory.</small>
+    <!-- The token stays in the page; the API authorizes every data request. -->
+    <section>
+      <h2>Session</h2>
+      <label>Admin token <input id="token" type="password" autocomplete="off"></label>
+      <button id="connect">Load users</button>
+      <button id="logout">Clear session</button>
+      <p id="status" role="status"></p>
+    </section>
+    <!-- Account provisioning and bounded pagination. -->
+    <section>
+      <h2>Accounts</h2>
+      <label>Name <input id="name" maxlength="100"></label>
+      <button id="create">Create account</button>
+      <pre id="created"></pre>
+      <div id="users"></div>
+      <button id="prev">Previous</button>
+      <button id="next">Next</button>
+    </section>
+    <!-- Credit requests use a client-supplied idempotency key. -->
+    <section>
+      <h2>User details and usage</h2>
+      <label>User ID <input id="user"></label>
+      <button id="details">Load details</button>
+      <pre id="detailOutput"></pre>
+      <label>Credit amount <input id="amount" type="number" min="1" max="1000000000000"></label>
+      <label>Reference <input id="reference"></label>
+      <label>Idempotency key <input id="key"></label>
+      <button id="credit">Credit account</button>
+      <pre id="creditOutput"></pre>
+      <div id="transactions"></div>
+      <button id="txPrev">Previous transactions</button>
+      <button id="txNext">Next transactions</button>
+    </section>
+    <!-- Reports aggregate committed ledger rows over a UTC date range. -->
+    <section>
+      <h2>Aggregate report</h2>
+      <label>From (UTC) <input id="from" type="date"></label>
+      <label>To (exclusive) <input id="to" type="date"></label>
+      <select id="period">
+        <option value="day">Daily</option>
+        <option value="month">Monthly</option>
+        <option value="year">Yearly</option>
+      </select>
+      <button id="report">Run report</button>
+      <div id="reportOutput"></div>
+    </section>
+    <script src="/admin.js" defer></script>
+  </body>
+</html>

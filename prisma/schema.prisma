@@ -1,10 +1,14 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// PENDING and PROCESSING are recorded in transactions; external readers normally see QUEUED or a terminal state.
+
 enum PaymentStatus {
   PENDING
   QUEUED
@@ -12,13 +16,18 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
 }
+
 enum TransactionType {
   CREDIT
   DEBIT
 }
+
+/// Aggregate balance; every change must have a matching ledger entry.
+
 model User {
   id           String @id @default(uuid()) @db.Uuid
   name         String
+  // Never store or return the raw bearer token.
   tokenHash    String @unique @map("token_hash")
   balance      BigInt @default(0)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -26,6 +35,9 @@ model User {
   transactions Transaction[]
   @@map("users")
 }
+
+/// Durable request identity and current processing generation.
+
 model PaymentRequest {
   id             String @id @default(uuid()) @db.Uuid
   userId         String @map("user_id") @db.Uuid
@@ -43,15 +55,20 @@ model PaymentRequest {
   events         PaymentEvent[]
   transaction    Transaction?
   outbox         Outbox[]
+  // A replay of the same key and payload must resolve to one request.
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt, id])
   @@index([status, updatedAt])
   @@map("payment_requests")
 }
+
+/// Append-only credit/debit ledger by application convention; SQL constraints enforce valid shapes.
+
 model Transaction {
   id           String @id @default(uuid()) @db.Uuid
   userId       String @map("user_id") @db.Uuid
   user         User @relation(fields: [userId], references: [id])
+  // The unique link allows at most one debit for a payment.
   paymentId    String? @unique @map("payment_id") @db.Uuid
   payment      PaymentRequest? @relation(fields: [paymentId], references: [id])
   creditKey    String? @map("credit_key")
@@ -64,6 +81,9 @@ model Transaction {
   @@index([createdAt, type])
   @@map("transactions")
 }
+
+/// Chronological audit trail, committed with the corresponding state change.
+
 model PaymentEvent {
   id        BigInt @id @default(autoincrement())
   paymentId String @map("payment_id") @db.Uuid
@@ -75,6 +95,9 @@ model PaymentEvent {
   @@index([paymentId, id])
   @@map("payment_events")
 }
+
+/// Durable publication intent; one row per attempt, published only after broker confirmation.
+
 model Outbox {
   id          String @id @default(uuid()) @db.Uuid
   paymentId   String @map("payment_id") @db.Uuid
@@ -82,6 +105,7 @@ model Outbox {
   attempt     Int
   availableAt DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
   publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  // The generation also prevents duplicate retry scheduling.
   @@unique([paymentId, attempt])
   @@index([publishedAt, availableAt])
   @@map("outbox")

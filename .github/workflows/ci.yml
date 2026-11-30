@@ -4,6 +4,7 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Disposable credentials for an isolated CI stack, never production secrets.
     env:
       POSTGRES_PASSWORD: ci-postgres-password
       RABBITMQ_PASSWORD: ci-rabbit-password
@@ -13,8 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
+      # Use multiple API and worker replicas to exercise cross-process contention.
       - run: docker compose up -d --build --scale api=2 --scale worker=3 postgres rabbitmq redis migrate api worker gateway
       - run: docker compose --profile test run --rm test
+      # Stop workers before submission; restart to verify recovery from persistent intent.
       - name: Durable outbox recovery
         run: |
           docker compose stop worker
